@@ -1,0 +1,425 @@
+"""Jidar Security SDK - Core Client"""
+
+import asyncio
+import json
+import logging
+import random
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from enum import Enum
+from queue import Queue, Full
+from threading import Lock
+from typing import Any, Optional
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+from urllib.parse import urljoin
+
+from .errors import (
+    JidarError,
+    JidarAPIError,
+    JidarAuthenticationError,
+    JidarRateLimitError,
+    JidarTimeoutError,
+    JidarCircuitOpenError,
+)
+from .models import Decision, Event
+
+logger = logging.getLogger("jidar")
+
+
+class RetryStrategy(str, Enum):
+    """Retry strategy for failed requests."""
+    NONE = "none"
+    EXPONENTIAL = "exponential"
+    LINEAR = "linear"
+
+
+@dataclass
+class JidarConfig:
+    """Configuration for the Jidar client."""
+    api_key: str
+    base_url: str = "http://localhost:7656"
+    timeout: float = 30.0
+    max_retries: int = 3
+    retry_strategy: RetryStrategy = RetryStrategy.EXPONENTIAL
+    retry_base_delay: float = 0.5
+    retry_max_delay: float = 30.0
+    retry_jitter: bool = True
+    circuit_breaker_threshold: int = 5
+    circuit_breaker_timeout: float = 60.0
+    max_connections: int = 100
+    queue_size: int = 1000
+    sync_mode: bool = False
+
+
+class JidarClient:
+    """
+    Main client for interacting with the Jidar security API.
+    
+    Features:
+    - Synchronous and asynchronous operations
+    - Automatic retry with exponential backoff
+    - Circuit breaker pattern
+    - Request queuing for resilience
+    
+    Example:
+        client = JidarClient(
+            api_key="jidar_env_...",
+            base_url="https://api.jidar.io"
+        )
+        
+        # Ingest event
+        event = client.ingest({
+            "event_type": "login",
+            "user_id": "user123",
+            "status": "success"
+        })
+        
+        # Get decision
+        decision = client.get_decision(event.id)
+        if decision.verdict == "block":
+            # block the request
+            pass
+    """
+
+    def __init__(self, config: JidarConfig | dict | str, **kwargs):
+        if isinstance(config, str):
+            config = {"api_key": config}
+        if isinstance(config, dict):
+            config = JidarConfig(**config, **kwargs)
+        
+        self.config = config
+        
+        # Circuit breaker state
+        self._failure_count = 0
+        self._last_failure_time: Optional[float] = None
+        self._circuit_open = False
+        self._lock = Lock()
+        
+        # Queue for offline resilience
+        self._event_queue: list[dict] = []
+        self._queue_lock = Lock()
+
+    def _get_headers(self) -> dict:
+        return {
+            "Content-Type": "application/json",
+            "X-API-Key": self.config.api_key,
+            "User-Agent": "Jidar-Python-SDK/1.0.0",
+        }
+
+    def _is_circuit_open(self) -> bool:
+        """Check if circuit breaker is open."""
+        if not self._circuit_open:
+            return False
+        
+        if self._last_failure_time:
+            elapsed = time.time() - self._last_failure_time
+            if elapsed > self.config.circuit_breaker_timeout:
+                logger.info("Circuit breaker: attempting reset")
+                self._circuit_open = False
+                self._failure_count = 0
+                return False
+        
+        return True
+
+    def _record_failure(self) -> None:
+        """Record a failure for circuit breaker."""
+        with self._lock:
+            self._failure_count += 1
+            self._last_failure_time = time.time()
+            
+            if self._failure_count >= self.config.circuit_breaker_threshold:
+                self._circuit_open = True
+                logger.warning(
+                    f"Circuit breaker opened after {self._failure_count} failures"
+                )
+
+    def _record_success(self) -> None:
+        """Record a success for circuit breaker."""
+        with self._lock:
+            self._failure_count = 0
+            self._circuit_open = False
+
+    def _calculate_delay(self, attempt: int) -> float:
+        """Calculate retry delay with exponential backoff and optional jitter."""
+        if self.config.retry_strategy == RetryStrategy.LINEAR:
+            delay = self.config.retry_base_delay * attempt
+        else:
+            delay = self.config.retry_base_delay * (2 ** (attempt - 1))
+        
+        delay = min(delay, self.config.retry_max_delay)
+        
+        if self.config.retry_jitter:
+            delay = delay * (0.5 + random.random() * 0.5)
+        
+        return delay
+
+    def _request(
+        self,
+        method: str,
+        endpoint: str,
+        json_data: Optional[dict] = None,
+        params: Optional[dict] = None,
+    ) -> dict:
+        """Make HTTP request with retry logic and circuit breaker."""
+        if self._is_circuit_open():
+            raise JidarCircuitOpenError(
+                "Circuit breaker is open. Too many recent failures."
+            )
+        
+        last_error: Exception = JidarError("Unknown error")
+        
+        url = urljoin(self.config.base_url, endpoint)
+        if params:
+            query_string = "&".join(f"{k}={v}" for k, v in params.items())
+            url = f"{url}?{query_string}"
+        
+        for attempt in range(self.config.max_retries + 1):
+            try:
+                data = json.dumps(json_data).encode('utf-8') if json_data else None
+                
+                request = Request(
+                    url,
+                    data=data,
+                    headers=self._get_headers(),
+                    method=method,
+                )
+                
+                with urlopen(request, timeout=self.config.timeout) as response:
+                    self._record_success()
+                    response_body = response.read().decode('utf-8')
+                    if response_body:
+                        return json.loads(response_body)
+                    return {}
+                        
+            except HTTPError as e:
+                self._record_success()
+                body = e.read().decode('utf-8') if e.fp else ""
+                
+                if e.code == 401:
+                    raise JidarAuthenticationError(
+                        "Invalid API key",
+                        e.code,
+                        body,
+                    )
+                elif e.code == 429:
+                    retry_after = 60.0
+                    try:
+                        retry_after = float(e.headers.get("Retry-After", 60))
+                    except (ValueError, TypeError):
+                        pass
+                    raise JidarRateLimitError(
+                        "Rate limit exceeded",
+                        e.code,
+                        body,
+                        retry_after,
+                    )
+                elif e.code >= 500:
+                    raise JidarAPIError(
+                        f"Server error: {e.code}",
+                        e.code,
+                        body,
+                    )
+                else:
+                    raise JidarAPIError(
+                        f"API error: {e.code}",
+                        e.code,
+                        body,
+                    )
+                    
+            except URLError as e:
+                last_error = JidarError(f"Connection error: {e.reason}")
+                if attempt < self.config.max_retries:
+                    delay = self._calculate_delay(attempt + 1)
+                    logger.warning(f"Connection error, retrying in {delay:.2f}s")
+                    time.sleep(delay)
+                else:
+                    self._record_failure()
+                    
+            except TimeoutError as e:
+                last_error = JidarTimeoutError(f"Request timeout: {e}")
+                if attempt < self.config.max_retries:
+                    delay = self._calculate_delay(attempt + 1)
+                    logger.warning(f"Request timeout, retrying in {delay:.2f}s")
+                    time.sleep(delay)
+                else:
+                    self._record_failure()
+                    
+            except Exception as e:
+                last_error = JidarError(f"Unexpected error: {e}")
+                self._record_failure()
+                raise
+        
+        raise last_error
+
+    def ingest(self, payload: dict, metadata: Optional[dict] = None) -> Event:
+        """
+        Ingest a single event to the Jidar API.
+        
+        Args:
+            payload: Event data (event_type, user_id, status, etc.)
+            metadata: Optional metadata (externalID, sessionID, source, etc.)
+            
+        Returns:
+            Event: The created event with ID and details
+        """
+        data = {"payload": payload}
+        if metadata:
+            data["metadata"] = metadata
+        
+        response = self._request("POST", "/api/v1/ingest", json_data=data)
+        return Event(**response)
+
+    def ingest_batch(
+        self,
+        payloads: list[dict],
+        metadata: Optional[list[dict]] = None,
+    ) -> list[Event]:
+        """
+        Ingest multiple events in a single batch request.
+        """
+        data = {"payloads": payloads}
+        if metadata:
+            data["metadata"] = metadata
+        
+        response = self._request("POST", "/api/v1/ingest/batch", json_data=data)
+        return [Event(**e) for e in response]
+
+    def get_decision(self, event_id: str) -> Decision:
+        """
+        Get the decision/verdict for an event.
+        """
+        response = self._request("GET", f"/api/v1/events/{event_id}/decision")
+        return Decision(**response)
+
+    def queue_event(self, payload: dict, metadata: Optional[dict] = None) -> None:
+        """
+        Queue an event for later processing.
+        """
+        with self._queue_lock:
+            if len(self._event_queue) >= self.config.queue_size:
+                logger.warning("Event queue full, dropping oldest event")
+                self._event_queue.pop(0)
+            
+            event = {"payload": payload}
+            if metadata:
+                event["metadata"] = metadata
+            self._event_queue.append(event)
+
+    def flush_queue(self) -> list[Event]:
+        """
+        Flush all queued events to the API.
+        """
+        with self._queue_lock:
+            if not self._event_queue:
+                return []
+            
+            payloads = []
+            metadata = []
+            
+            for event in self._event_queue:
+                payloads.append(event["payload"])
+                if "metadata" in event:
+                    metadata.append(event["metadata"])
+            
+            self._event_queue.clear()
+        
+        if metadata:
+            return self.ingest_batch(payloads, metadata)
+        else:
+            return self.ingest_batch(payloads)
+
+    def health_check(self) -> dict:
+        """Check the health of the Jidar API."""
+        return self._request("GET", "/health")
+
+    def is_blocked(self, ip: str) -> tuple[bool, str]:
+        """
+        Check if an IP is blocked in Jidar.
+        
+        Args:
+            ip: The IP address to check
+            
+        Returns:
+            Tuple of (is_blocked: bool, reason: str)
+        """
+        response = self._request("GET", "/api/v1/admin/blocklist/check", params={"ip": ip})
+        blocked = response.get("blocked", False)
+        reason = response.get("reason", "")
+        return blocked, reason
+
+    async def ahealth_check(self) -> dict:
+        """Check the health of the Jidar API (async)."""
+        return self.health_check()
+
+    async def ais_blocked(self, ip: str) -> tuple[bool, str]:
+        """
+        Check if an IP is blocked in Jidar (async).
+        
+        Args:
+            ip: The IP address to check
+            
+        Returns:
+            Tuple of (is_blocked: bool, reason: str)
+        """
+        return self.is_blocked(ip)
+
+    async def aingest(self, payload: dict, metadata: Optional[dict] = None) -> Event:
+        """Ingest a single event to the Jidar API (async)."""
+        return self.ingest(payload, metadata)
+
+    async def aingest_batch(self, payloads: list[dict], metadata: Optional[list[dict]] = None) -> list[Event]:
+        """Ingest multiple events in a single batch request (async)."""
+        return self.ingest_batch(payloads, metadata)
+
+    async def aget_decision(self, event_id: str) -> Decision:
+        """Get the decision/verdict for an event (async)."""
+        return self.get_decision(event_id)
+
+    async def aqueousue_event(self, payload: dict, metadata: Optional[dict] = None) -> None:
+        """Queue an event for later processing (async)."""
+        self.queue_event(payload, metadata)
+
+    async def aflush_queue(self) -> list[Event]:
+        """Flush all queued events to the API (async)."""
+        return self.flush_queue()
+
+    def close(self) -> None:
+        """Close the client and release resources."""
+        pass
+
+    def __enter__(self) -> "JidarClient":
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.close()
+
+    def __repr__(self) -> str:
+        return f"JidarClient(base_url={self.config.base_url}, api_key=***)"
+
+
+# Convenience function for quick initialization
+def create_client(
+    api_key: str,
+    base_url: str = "http://localhost:7656",
+    **kwargs,
+) -> JidarClient:
+    """
+    Create a JidarClient with sensible defaults.
+    
+    Args:
+        api_key: Your Jidar API key (env or environment key)
+        base_url: Base URL of the Jidar API
+        **kwargs: Additional configuration options
+        
+    Returns:
+        JidarClient: Configured client instance
+    """
+    return JidarClient({
+        "api_key": api_key,
+        "base_url": base_url,
+        **kwargs,
+    })

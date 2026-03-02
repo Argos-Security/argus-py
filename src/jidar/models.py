@@ -1,0 +1,121 @@
+"""Jidar SDK - Data Models"""
+
+from datetime import datetime
+from typing import Any, Optional
+
+
+class Event:
+    """Represents an event sent to Jidar."""
+    
+    def __init__(
+        self,
+        ID: str,
+        SessionID: str,
+        EnvironmentID: str,
+        Time: str,
+        Payload: dict[str, Any],
+        Session: Optional[dict] = None,
+        Environment: Optional[dict] = None,
+        Decision: Optional[dict] = None,
+        Investigations: Optional[list] = None,
+    ):
+        self.id = ID
+        self.session_id = SessionID
+        self.environment_id = EnvironmentID
+        self.time = Time
+        self.payload = Payload
+        self.session = Session
+        self.environment = Environment
+        self.decision = Decision
+        self.investigations = Investigations
+    
+    def __repr__(self) -> str:
+        return f"Event(id={self.id}, type={self.payload.get('event_type', 'unknown')})"
+    
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "session_id": self.session_id,
+            "environment_id": self.environment_id,
+            "time": self.time,
+            "payload": self.payload,
+        }
+
+
+class Decision:
+    """Represents a decision/verdict from Jidar."""
+    
+    def __init__(
+        self,
+        verdict: str,
+        reason: str = "",
+    ):
+        self.verdict = verdict
+        self.reason = reason
+    
+    def __repr__(self) -> str:
+        return f"Decision(verdict={self.verdict}, reason={self.reason})"
+    
+    @property
+    def is_allowed(self) -> bool:
+        return self.verdict.lower() == "allow"
+    
+    @property
+    def is_blocked(self) -> bool:
+        return self.verdict.lower() == "block"
+    
+    @property
+    def is_pending(self) -> bool:
+        return self.verdict.lower() == "pending"
+    
+    def to_dict(self) -> dict:
+        return {
+            "verdict": self.verdict,
+            "reason": self.reason,
+        }
+
+
+class Investigation:
+    """Represents an investigation created by Jidar."""
+    
+    def __init__(
+        self,
+        id: str,
+        event_id: str,
+        status: str,
+        created_at: str,
+        findings: Optional[dict] = None,
+    ):
+        self.id = id
+        self.event_id = event_id
+        self.status = status
+        self.created_at = created_at
+        self.findings = findings
+    
+    def __repr__(self) -> str:
+        return f"Investigation(id={self.id}, status={self.status})"
+
+
+class Session:
+    """Represents a session from Jidar."""
+    
+    def __init__(
+        self,
+        id: str,
+        identity_id: str,
+        environment_id: str,
+        started_at: str,
+        ended_at: Optional[str] = None,
+        user_agent: Optional[str] = None,
+        ip_address: Optional[str] = None,
+    ):
+        self.id = id
+        self.identity_id = identity_id
+        self.environment_id = environment_id
+        self.started_at = started_at
+        self.ended_at = ended_at
+        self.user_agent = user_agent
+        self.ip_address = ip_address
+    
+    def __repr__(self) -> str:
+        return f"Session(id={self.id})"
