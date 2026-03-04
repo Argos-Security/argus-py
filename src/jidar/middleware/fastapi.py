@@ -94,11 +94,17 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
         from ..models import Decision
 
         payload = self.build_payload(request)
+        user_id = self.get_user_id(request)
 
         try:
             event = await self.client.aingest(
                 payload=payload,
-                metadata={"source": "middleware-sync"},
+                metadata={
+                    "source": "middleware-sync",
+                    "ipAddress": self.get_client_ip(request),
+                    "userAgent": request.headers.get("user-agent", "") or "",
+                    "externalID": user_id if user_id else "anonymous",
+                },
             )
             decision = await self.client.aget_decision(event.id)
             return decision
@@ -111,11 +117,17 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
         from ..models import Decision
 
         payload = self.build_payload(request)
+        user_id = self.get_user_id(request)
 
         try:
             await self.client.aqueue_event(
                 payload=payload,
-                metadata={"source": "middleware-async"},
+                metadata={
+                    "source": "middleware-async",
+                    "ipAddress": self.get_client_ip(request),
+                    "userAgent": request.headers.get("user-agent", "") or "",
+                    "externalID": user_id if user_id else "anonymous",
+                },
             )
         except Exception as e:
             logger.error(f"Error queueing event: {e}")
