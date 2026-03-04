@@ -4,11 +4,11 @@ A production-grade Python SDK for integrating Jidar security services into your 
 
 ## Features
 
-- **Production Ready**: Circuit breaker, retry with exponential backoff, connection pooling
-- **Framework Middleware**: Drop-in middleware for FastAPI, Flask, Django, Starlette
-- **Sync & Async**: Both synchronous and asynchronous API methods
-- **Offline Resilience**: Local event queue for high-throughput scenarios
-- **Type Safety**: Full type hints for IDE support
+- **Security at AI Speed**: Stop malicious intent before it reaches your core logic.
+- **Zero Latency (Async Mode)**: Integrated non-blocking event ingestion ensures no performance impact.
+- **Hybrid Security Model**: Choose between instant async ingestion or synchronous decision enforcement.
+- **Production Grade**: Built-in circuit breaker, exponential backoff, and local event queuing.
+- **Drop-in Middlewares**: First-class support for FastAPI, Flask, Django, and Starlette.
 
 ## Installation
 
@@ -147,29 +147,35 @@ def my_view(request):
     ...
 ```
 
-## Configuration Options
-
-### JidarConfig
+### Starlette
 
 ```python
-from jidar import JidarConfig, create_client
+from starlette.applications import Starlette
+from jidar import create_client
+from jidar.middleware.starlette import StarletteMiddleware
 
-config = JidarConfig(
-    api_key="jidar_env_...",
-    base_url="http://localhost:7656",
-    timeout=30.0,                    # Request timeout
-    max_retries=3,                   # Max retry attempts
-    retry_base_delay=0.5,             # Base delay for exponential backoff
-    retry_max_delay=30.0,             # Max delay cap
-    retry_jitter=True,                # Add randomness to prevent thundering herd
-    circuit_breaker_threshold=5,      # Failures before circuit opens
-    circuit_breaker_timeout=60.0,     # Seconds before retry
-    max_connections=100,              # HTTP connection pool size
-    queue_size=1000,                 # Event queue size
+app = Starlette()
+client = create_client(api_key="jidar_env_...")
+
+app.add_middleware(
+    StarletteMiddleware,
+    client=client,
+    mode="async"
 )
-
-client = create_client(config)
 ```
+
+## Configuration Options
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `api_key` | string | (required) | Your Jidar API Key |
+| `base_url` | string | `http://localhost:7656` | Jidar API base URL |
+| `timeout` | float | `30.0` | Request timeout in seconds |
+| `max_retries` | int | `3` | Maximum retry attempts |
+| `circuit_breaker_threshold` | int | `5` | Failures before circuit opens |
+| `circuit_breaker_timeout` | float | `60.0` | Seconds before circuit resets |
+| `max_connections` | int | `100` | HTTP connection pool size |
+| `queue_size` | int | `1000` | Event queue size |
 
 ### MiddlewareConfig
 
@@ -228,8 +234,8 @@ events = client.flush_queue()
 
 ### Sync vs Async Mode
 
-- **Async Mode** (recommended): Events are queued and processed in background. Fast response times. Decision available via headers for visibility.
-- **Sync Mode**: Waits for decision before responding. Slower but blocks suspicious requests at middleware level.
+- **Async Mode** (Recommended): Events are queued and processed in the background. This ensures your application remains highly responsive. Security verdicts are available via request headers for downstream visibility.
+- **Sync Mode**: Use this when you need active enforcement. The middleware waits for a Jidar verdict before proceeding, allowing you to block suspicious requests before they reach your business logic.
 
 ## License
 
