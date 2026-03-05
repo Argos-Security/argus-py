@@ -25,7 +25,7 @@ from .errors import (
     JidarTimeoutError,
     JidarCircuitOpenError,
 )
-from .models import Decision, Event
+from .models import Decision, Event, BlockStatus
 
 logger = logging.getLogger("jidar")
 
@@ -344,10 +344,55 @@ class JidarClient:
         Returns:
             Tuple of (is_blocked: bool, reason: str)
         """
-        response = self._request("GET", "/api/v1/admin/blocklist/check", params={"ip": ip})
+        response = self._request("GET", "/api/v1/admin/blocklist/ip/check", params={"ip": ip})
         blocked = response.get("blocked", False)
         reason = response.get("reason", "")
         return blocked, reason
+
+    def is_user_blocked(self, user_id: str) -> tuple[bool, str]:
+        """
+        Check if a user_id is blocked in Jidar.
+
+        Args:
+            user_id: The user ID to check
+
+        Returns:
+            Tuple of (is_blocked: bool, reason: str)
+        """
+        response = self._request("GET", "/api/v1/admin/blocklist/user/check", params={"user_id": user_id})
+        blocked = response.get("blocked", False)
+        reason = response.get("reason", "")
+        return blocked, reason
+
+    def check_access(self, ip: Optional[str] = None, user_id: Optional[str] = None) -> BlockStatus:
+        """
+        Check if an IP or user_id is blocked.
+
+        Returns:
+            BlockStatus: Detailed block information
+        """
+        status = BlockStatus(blocked=False)
+
+        if ip:
+            blocked, reason = self.is_blocked(ip)
+            status.ip_blocked = blocked
+            status.ip_reason = reason
+            if blocked:
+                status.blocked = True
+                status.block_reason = reason
+
+        if user_id:
+            blocked, reason = self.is_user_blocked(user_id)
+            status.user_blocked = blocked
+            status.user_reason = reason
+            if blocked:
+                status.blocked = True
+                if not status.block_reason:
+                    status.block_reason = reason
+                else:
+                    status.block_reason = f"{status.block_reason}; {reason}"
+
+        return status
 
     async def ahealth_check(self) -> dict:
         """Check the health of the Jidar API (async)."""
@@ -356,14 +401,20 @@ class JidarClient:
     async def ais_blocked(self, ip: str) -> tuple[bool, str]:
         """
         Check if an IP is blocked in Jidar (async).
-
-        Args:
-            ip: The IP address to check
-
-        Returns:
-            Tuple of (is_blocked: bool, reason: str)
         """
         return self.is_blocked(ip)
+
+    async def ais_user_blocked(self, user_id: str) -> tuple[bool, str]:
+        """
+        Check if a user_id is blocked in Jidar (async).
+        """
+        return self.is_user_blocked(user_id)
+
+    async def acheck_access(self, ip: Optional[str] = None, user_id: Optional[str] = None) -> BlockStatus:
+        """
+        Check if an IP or user_id is blocked (async).
+        """
+        return self.check_access(ip, user_id)
 
     async def aingest(self, payload: dict, metadata: Optional[dict] = None) -> Event:
         """Ingest a single event to the Jidar API (async)."""

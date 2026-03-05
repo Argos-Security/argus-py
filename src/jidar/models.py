@@ -126,3 +126,36 @@ class Session:
 
     def __repr__(self) -> str:
         return f"Session(id={self.id})"
+
+
+class BlockStatus:
+    """Represents the result of an access check."""
+
+    def __init__(
+        self,
+        ip_blocked: bool = False,
+        ip_reason: str = "",
+        user_blocked: bool = False,
+        user_reason: str = "",
+        blocked: bool = False,
+        block_reason: str = "",
+    ):
+        self.ip_blocked = ip_blocked
+        self.ip_reason = ip_reason
+        self.user_blocked = user_blocked
+        self.user_reason = user_reason
+        self.blocked = blocked
+        self.block_reason = block_reason
+
+    def __repr__(self) -> str:
+        return f"BlockStatus(blocked={self.blocked}, reason={self.block_reason})"
+
+    def to_dict(self) -> dict:
+        return {
+            "ip_blocked": self.ip_blocked,
+            "ip_reason": self.ip_reason,
+            "user_blocked": self.user_blocked,
+            "user_reason": self.user_reason,
+            "blocked": self.blocked,
+            "block_reason": self.block_reason,
+        }
