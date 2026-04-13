@@ -11,6 +11,7 @@ class Event:
         self,
         ID: Optional[str] = None,
         id: Optional[str] = None,
+        event_id: Optional[str] = None,
         SessionID: Optional[str] = None,
         session_id: Optional[str] = None,
         EnvironmentID: Optional[str] = None,
@@ -21,12 +22,14 @@ class Event:
         Payload: Optional[dict[str, Any]] = None,
         payload: Optional[dict[str, Any]] = None,
         anomaly_score: Optional[float] = None,
+        signal: Optional[str] = None,
         Session: Optional[dict] = None,
         Environment: Optional[dict] = None,
         Decision: Optional[dict] = None,
         Investigations: Optional[list] = None,
     ):
-        self.id = ID or id
+        self.id = ID or id or event_id
+        self.event_id = event_id
         self.session_id = SessionID or session_id
         self.environment_id = EnvironmentID or environment_id
         self.time = Time or time or created_at
@@ -35,9 +38,14 @@ class Event:
         self.environment = Environment
         self.decision = Decision
         self.investigations = Investigations
+        self.anomaly_score = anomaly_score
+        self.signal = signal
 
     def __repr__(self) -> str:
-        return f"Event(id={self.id}, type={self.payload.get('event_type', 'unknown')})"
+        event_type = "unknown"
+        if self.payload and isinstance(self.payload, dict):
+            event_type = self.payload.get("event_type", "unknown")
+        return f"Event(id={self.id}, type={event_type})"
 
     def to_dict(self) -> dict:
         return {

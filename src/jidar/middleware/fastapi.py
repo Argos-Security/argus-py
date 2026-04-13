@@ -29,7 +29,10 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
         }
 
         if self.config.include_headers:
-            data["headers"] = dict(request.headers)
+            headers_dict = {}
+            for k, v in request.headers.items():
+                headers_dict[k] = v
+            data["headers"] = headers_dict
 
         return data
 
@@ -79,8 +82,10 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
         payload = {
             "event_type": data.get("method", "request").lower(),
             "path": data.get("path", ""),
+            "query": data.get("query", ""),
             "user_id": self.get_user_id(request) or data.get("user_id", "anonymous"),
             "ip_address": self.get_client_ip(request),
+            "user_agent": request.headers.get("user-agent", ""),
             "status": "success",
         }
 
@@ -106,11 +111,25 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
                     "externalID": user_id if user_id else "anonymous",
                 },
             )
-            decision = await self.client.aget_decision(event.id)
-            return decision
+
+            # Debug logging
+            logger.info(
+                f"Event signal: {event.signal}, anomaly_score: {getattr(event, 'anomaly_score', None)}"
+            )
+
+            # Event now contains signal/verdict directly
+            if event.signal == "BLOCK":
+                score = getattr(event, "anomaly_score", 0)
+                if score and score > 0:
+                    reason = f"anomaly_score={score}"
+                else:
+                    reason = "blocked"
+                return Decision(verdict="block", reason=reason)
+
+            return Decision(verdict="allow", reason="ok")
         except Exception as e:
             logger.error(f"Error processing request: {e}")
-            return Decision(verdict="allow", reason="error_allow")
+            return Decision(verdict="allow", reason=f"error: {e}")
 
     async def process_async(self, request: Request) -> Any:
         """Process request asynchronously - queue and return pending."""
@@ -152,6 +171,7 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
             return blocked, reason
         except Exception as e:
             logger.error(f"Error checking blocklist: {e}")
+            # Don't block on errors - just log and continue
             return False, ""
 
     async def dispatch(self, request: Request, call_next):

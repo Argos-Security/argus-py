@@ -31,9 +31,7 @@ from jidar.middleware.fastapi import FastAPIMiddleware
 from jidar.middleware.base import MiddlewareConfig
 
 
-JIDAR_API_KEY = os.environ.get(
-    "JIDAR_API_KEY", "jidar_env_d9b611b55cffeef00ec43c02d8134ed41f5c29d17996b9080659a7e3f8751071"
-)
+JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "jidar_env_491b41bcc413856f9429c22e6371adea")
 JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://localhost:7656")
 APP_HOST = os.environ.get("APP_HOST", "0.0.0.0")
 APP_PORT = int(os.environ.get("APP_PORT", "8000"))

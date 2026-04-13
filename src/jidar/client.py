@@ -194,8 +194,20 @@ class JidarClient:
                     return {}
 
             except HTTPError as e:
-                self._record_success()
                 body = e.read().decode("utf-8") if e.fp else ""
+
+                # Handle 403 as a valid response (BLOCK verdict) not an error
+                if e.code == 403:
+                    try:
+                        resp_data = json.loads(body) if body else {}
+                        if "event_id" in resp_data:
+                            # Valid security response with event data
+                            return resp_data
+                    except (json.JSONDecodeError, ValueError):
+                        pass
+
+                # Don't record success on error
+                self._record_failure()
 
                 if e.code == 401:
                     raise JidarAuthenticationError(
@@ -266,10 +278,21 @@ class JidarClient:
         """
         data = {"payload": payload}
         if metadata:
+            # Ensure externalID is present (required by backend)
+            if "externalID" not in metadata and "external_id" not in metadata:
+                metadata["externalID"] = "anonymous"
             data["metadata"] = metadata
 
         response = self._request("POST", "/api/v1/ingest", json_data=data)
-        return Event(**response)
+
+        # Build event with signal/verdict from response
+        return Event(
+            ID=response.get("event_id"),
+            id=response.get("event_id"),
+            signal=response.get("verdict"),
+            anomaly_score=response.get("anomaly_score", 0),
+            payload=payload,
+        )
 
     def ingest_batch(
         self,
@@ -280,18 +303,57 @@ class JidarClient:
         Ingest multiple events in a single batch request.
         """
         data = {"payloads": payloads}
+
+        # Ensure each metadata has externalID
+        formatted_metadata = []
         if metadata:
-            data["metadata"] = metadata
+            for i, m in enumerate(metadata):
+                if m is None:
+                    m = {}
+                if "externalID" not in m and "external_id" not in m:
+                    m["externalID"] = f"batch_{i}"
+                formatted_metadata.append(m)
+            data["metadata"] = formatted_metadata
+        else:
+            # Create default metadata for each payload
+            for i in range(len(payloads)):
+                formatted_metadata.append({"externalID": f"batch_{i}"})
+            data["metadata"] = formatted_metadata
 
         response = self._request("POST", "/api/v1/ingest/batch", json_data=data)
-        return [Event(**e) for e in response]
+
+        # Handle response - each item has event_id
+        events = []
+        if isinstance(response, list):
+            for i, resp in enumerate(response):
+                if isinstance(resp, dict):
+                    events.append(
+                        Event(
+                            ID=resp.get("event_id"),
+                            id=resp.get("event_id"),
+                            signal=resp.get("verdict"),
+                            anomaly_score=resp.get("anomaly_score"),
+                            payload=payloads[i] if i < len(payloads) else {},
+                        )
+                    )
+        return events
 
     def get_decision(self, event_id: str) -> Decision:
         """
         Get the decision/verdict for an event.
         """
-        response = self._request("GET", f"/api/v1/events/{event_id}/decision")
-        return Decision(**response)
+        if not event_id:
+            return Decision(verdict="allow", reason="no_event_id")
+
+        try:
+            response = self._request("GET", f"/api/v1/events/{event_id}/decision")
+            return Decision(
+                verdict=response.get("verdict", "allow"),
+                reason=response.get("reason", ""),
+            )
+        except Exception as e:
+            # If get_decision fails, return a default allow decision
+            return Decision(verdict="allow", reason=f"decision_unavailable: {e}")
 
     def queue_event(self, payload: dict, metadata: Optional[dict] = None) -> None:
         """
@@ -321,7 +383,11 @@ class JidarClient:
             for event in self._event_queue:
                 payloads.append(event["payload"])
                 if "metadata" in event:
-                    metadata.append(event["metadata"])
+                    m = event["metadata"]
+                    # Ensure externalID
+                    if "externalID" not in m and "external_id" not in m:
+                        m["externalID"] = "queued_event"
+                    metadata.append(m)
 
             self._event_queue.clear()
 
@@ -359,7 +425,9 @@ class JidarClient:
         Returns:
             Tuple of (is_blocked: bool, reason: str)
         """
-        response = self._request("GET", "/api/v1/admin/blocklist/user/check", params={"user_id": user_id})
+        response = self._request(
+            "GET", "/api/v1/admin/blocklist/user/check", params={"user_id": user_id}
+        )
         blocked = response.get("blocked", False)
         reason = response.get("reason", "")
         return blocked, reason
@@ -410,7 +478,9 @@ class JidarClient:
         """
         return self.is_user_blocked(user_id)
 
-    async def acheck_access(self, ip: Optional[str] = None, user_id: Optional[str] = None) -> BlockStatus:
+    async def acheck_access(
+        self, ip: Optional[str] = None, user_id: Optional[str] = None
+    ) -> BlockStatus:
         """
         Check if an IP or user_id is blocked (async).
         """
