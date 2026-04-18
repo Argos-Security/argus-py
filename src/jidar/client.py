@@ -55,6 +55,7 @@ class JidarConfig:
     max_connections: int = 100
     queue_size: int = 1000
     sync_mode: bool = False
+    trusted_proxies: Optional[list[str]] = None
 
 
 class JidarClient:

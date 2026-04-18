@@ -132,15 +132,15 @@ class DjangoMiddleware:
 
     def get_client_ip(self, request) -> str:
         """Extract client IP from Django request."""
-        x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-        if x_forwarded_for:
-            return x_forwarded_for.split(",")[0].strip()
+        from ..ip import extract_client_ip
 
-        x_real_ip = request.META.get("HTTP_X_REAL_IP")
-        if x_real_ip:
-            return x_real_ip
-
-        return request.META.get("REMOTE_ADDR", "unknown")
+        direct_ip = request.META.get("REMOTE_ADDR", "unknown")
+        return extract_client_ip(
+            direct_ip,
+            request.META.get("HTTP_X_FORWARDED_FOR"),
+            request.META.get("HTTP_X_REAL_IP"),
+            self.client.config.trusted_proxies
+        )
 
     def get_user_id(self, request) -> Optional[str]:
         """Extract user ID from Django request."""

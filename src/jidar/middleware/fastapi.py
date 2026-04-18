@@ -38,18 +38,18 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
 
     def get_client_ip(self, request: Request) -> str:
         """Extract client IP from FastAPI request."""
-        forwarded = request.headers.get("X-Forwarded-For")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
+        from ..ip import extract_client_ip
 
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
-            return real_ip
-
+        direct_ip = "unknown"
         if request.client:
-            return request.client.host
+            direct_ip = request.client.host
 
-        return "unknown"
+        return extract_client_ip(
+            direct_ip,
+            request.headers.get("X-Forwarded-For"),
+            request.headers.get("X-Real-IP"),
+            self.client.config.trusted_proxies
+        )
 
     def get_user_id(self, request: Request) -> Optional[str]:
         """Extract user ID from FastAPI request."""
