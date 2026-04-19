@@ -39,15 +39,15 @@ class FlaskMiddleware:
 
     def get_client_ip(self, request) -> str:
         """Extract client IP from Flask request."""
-        forwarded = request.headers.get("X-Forwarded-For")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
+        from ..ip import extract_client_ip
 
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
-            return real_ip
-
-        return request.remote_addr or "unknown"
+        direct_ip = request.remote_addr or "unknown"
+        return extract_client_ip(
+            direct_ip,
+            request.headers.get("X-Forwarded-For"),
+            request.headers.get("X-Real-IP"),
+            self.client.config.trusted_proxies
+        )
 
     def get_user_id(self, request) -> Optional[str]:
         """Extract user ID from Flask request."""

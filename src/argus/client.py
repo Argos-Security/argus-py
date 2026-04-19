@@ -57,6 +57,7 @@ class ArgusConfig:
     sync_mode: bool = False
     auto_block_on_block: bool = False  # Automatically block IP when ingest returns BLOCK verdict
     auto_block_ttl: float = 3600.0  # TTL in seconds for auto-blocked IPs (default 1 hour)
+    trusted_proxies: Optional[list[str]] = None
 
 
 class ArgusClient:
