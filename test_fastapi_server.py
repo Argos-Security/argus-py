@@ -9,20 +9,20 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from jidar import create_client
-from jidar.middleware.fastapi import FastAPIMiddleware
-from jidar.middleware.base import MiddlewareConfig
+from argus import create_client
+from argus.middleware.fastapi import FastAPIMiddleware
+from argus.middleware.base import MiddlewareConfig
 from fastapi.testclient import TestClient
 
-JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "jidar_env_491b41bcc413856f9429c22e6371adea")
+JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argus_env_491b41bcc413856f9429c22e6371adea")
 JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://localhost:7656")
 PORT = int(os.environ.get("PORT", "8002"))
 
-jidar_client = create_client(api_key=JIDAR_API_KEY, base_url=JIDAR_BASE_URL)
+argus_client = create_client(api_key=JIDAR_API_KEY, base_url=JIDAR_BASE_URL)
 app = FastAPI(title="Test API")
 
 config = MiddlewareConfig(mode="async", include_headers=True, exclude_paths=["/health", "/static"])
-app.add_middleware(FastAPIMiddleware, client=jidar_client, config=config)
+app.add_middleware(FastAPIMiddleware, client=argus_client, config=config)
 
 
 @app.get("/")

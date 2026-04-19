@@ -5,11 +5,11 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Optional
 
-from ..client import JidarClient
-from ..errors import JidarError
+from ..client import ArgusClient
+from ..errors import ArgusError
 from ..models import Decision
 
-logger = logging.getLogger("jidar.middleware")
+logger = logging.getLogger("argus.middleware")
 
 
 class MiddlewareConfig:
@@ -35,7 +35,7 @@ class MiddlewareConfig:
 class BaseMiddleware(ABC):
     """Base class for Jidar middleware."""
 
-    def __init__(self, client: JidarClient, config: Optional[MiddlewareConfig] = None):
+    def __init__(self, client: ArgusClient, config: Optional[MiddlewareConfig] = None):
         self.client = client
         self.config = config or MiddlewareConfig()
         self._queue_task: Optional[asyncio.Task] = None
@@ -144,7 +144,7 @@ class BaseMiddleware(ABC):
             return False, ""
 
 
-def create_middleware(client: JidarClient, mode: str = "async", **kwargs):
+def create_middleware(client: ArgusClient, mode: str = "async", **kwargs):
     """Create a Jidar middleware function."""
     try:
         from .fastapi import FastAPIMiddleware
@@ -168,5 +168,5 @@ def create_middleware(client: JidarClient, mode: str = "async", **kwargs):
         pass
 
     raise ImportError(
-        "No compatible framework detected. Install with: pip install jidar[fastapi] or jidar[flask]"
+        "No compatible framework detected. Install with: pip install argus[fastapi] or argus[flask]"
     )

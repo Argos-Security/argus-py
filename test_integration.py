@@ -8,12 +8,12 @@ import sys
 
 sys.path.insert(0, "src")
 
-from jidar import create_client, Decision
+from argus import create_client, Decision
 
 
 def test_basic_flow():
     # Replace with your actual API key
-    API_KEY = "jidar_env_491b41bcc413856f9429c22e6371adea"
+    API_KEY = "argus_env_491b41bcc413856f9429c22e6371adea"
     BASE_URL = "http://localhost:7656"
 
     client = create_client(api_key=API_KEY, base_url=BASE_URL)

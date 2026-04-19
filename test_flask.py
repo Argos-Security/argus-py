@@ -9,17 +9,17 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from flask import Flask, jsonify, request
-from jidar import create_client
-from jidar.middleware.flask import FlaskMiddleware
-from jidar.middleware.base import MiddlewareConfig
+from argus import create_client
+from argus.middleware.flask import FlaskMiddleware
+from argus.middleware.base import MiddlewareConfig
 
 # Configuration
-JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "jidar_env_491b41bcc413856f9429c22e6371adea")
+JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argus_env_491b41bcc413856f9429c22e6371adea")
 JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://localhost:7656")
 PORT = int(os.environ.get("PORT", "8001"))
 
 # Create Jidar client
-jidar_client = create_client(
+argus_client = create_client(
     api_key=JIDAR_API_KEY,
     base_url=JIDAR_BASE_URL,
 )
@@ -28,7 +28,7 @@ jidar_client = create_client(
 app = Flask(__name__)
 
 # Add Jidar middleware using before_request
-app.config["JIDAR_CLIENT"] = jidar_client
+app.config["JIDAR_CLIENT"] = argus_client
 app.config["JIDAR_CONFIG"] = MiddlewareConfig(
     mode="sync",
     include_headers=True,
@@ -37,11 +37,11 @@ app.config["JIDAR_CONFIG"] = MiddlewareConfig(
 
 
 @app.before_request
-def jidar_middleware():
-    from jidar.middleware.flask import FlaskMiddleware
+def argus_middleware():
+    from argus.middleware.flask import FlaskMiddleware
 
     # Actually apply the middleware logic directly here
-    from jidar.middleware.base import MiddlewareConfig
+    from argus.middleware.base import MiddlewareConfig
 
     config = app.config.get("JIDAR_CONFIG", MiddlewareConfig())
     client = app.config.get("JIDAR_CLIENT")
@@ -78,7 +78,7 @@ def jidar_middleware():
 
 
 @app.after_request
-def add_jidar_headers(response):
+def add_argus_headers(response):
     response.headers["X-Jidar-Verdict"] = "allow"
     response.headers["X-Jidar-Reason"] = "processed"
     return response

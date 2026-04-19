@@ -4,10 +4,10 @@ import logging
 from typing import Any, Optional
 
 from .base import MiddlewareConfig
-from ..client import JidarClient
+from ..client import ArgusClient
 from ..models import Decision
 
-logger = logging.getLogger("jidar.middleware.django")
+logger = logging.getLogger("argus.middleware.django")
 
 
 class DjangoMiddleware:
@@ -17,7 +17,7 @@ class DjangoMiddleware:
     Usage in settings.py:
         MIDDLEWARE = [
             ...
-            'jidar.middleware.django.JidarMiddleware',
+            'argus.middleware.django.JidarMiddleware',
             ...
         ]
 
@@ -98,7 +98,7 @@ class DjangoMiddleware:
                 logger.error(f"Error queueing event: {e}")
 
         # Add headers to request for views to access
-        request.jidar_decision = decision
+        request.argus_decision = decision
 
         response = self.get_response(request)
 

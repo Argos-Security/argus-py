@@ -1,6 +1,6 @@
-# Jidar Security SDK
+# Argus Security SDK
 
-A production-grade Python SDK for integrating Jidar security services into your application.
+A production-grade Python SDK for integrating Argus security services into your application.
 
 ## Features
 
@@ -14,13 +14,13 @@ A production-grade Python SDK for integrating Jidar security services into your 
 
 ```bash
 # Basic installation
-pip install jidar
+pip install argus
 
 # With framework support
-pip install jidar[fastapi]    # FastAPI + Starlette
-pip install jidar[flask]     # Flask
-pip install jidar[django]    # Django
-pip install jidar[all]       # All frameworks
+pip install argus[fastapi]    # FastAPI + Starlette
+pip install argus[flask]     # Flask
+pip install argus[django]    # Django
+pip install argus[all]       # All frameworks
 ```
 
 ## Quick Start
@@ -28,12 +28,11 @@ pip install jidar[all]       # All frameworks
 ### Manual Integration
 
 ```python
-from jidar import create_client, Decision
+from argus import create_client, Decision
 
 # Initialize client
 client = create_client(
-    api_key="jidar_env_your_api_key",
-    base_url="http://localhost:7656"  # or your production URL
+    api_key="your-api-key",
 )
 
 # Ingest an event
@@ -57,10 +56,10 @@ else:
 
 ```python
 import asyncio
-from jidar import create_client
+from argus import create_client
 
 async def main():
-    client = create_client(api_key="jidar_env_...")
+    client = create_client(api_key="your-api-key")
     
     # Async operations
     event = await client.aingest({
@@ -82,38 +81,39 @@ asyncio.run(main())
 
 ```python
 from fastapi import FastAPI
-from jidar import create_client, create_middleware
+from argus import create_client
+from argus.middleware.fastapi import FastAPIMiddleware
 
 app = FastAPI()
 
 # Initialize client
-client = create_client(api_key="jidar_env_...")
+client = create_client(api_key="your-api-key")
 
 # Add middleware (async mode - non-blocking)
 app.add_middleware(
-    create_middleware,
+    FastAPIMiddleware,
     client=client,
     mode="async"  # or "sync" to wait for decision
 )
 
 @app.get("/protected")
 async def protected_route(request):
-    # Access decision from headers
-    verdict = request.headers.get("X-Jidar-Verdict")
-    reason = request.headers.get("X-Jidar-Reason")
-    return {"verdict": verdict, "reason": reason}
+    # Access decision from request state
+    decision = request.state.argus_decision
+    return {"verdict": decision.verdict, "reason": decision.reason}
 ```
 
 ### Flask
 
 ```python
 from flask import Flask
-from jidar import create_client, create_middleware
+from argus import create_client
+from argus.middleware.flask import FlaskMiddleware
 
 app = Flask(__name__)
 
-client = create_client(api_key="jidar_env_...")
-app.wsgi_app = create_middleware(client, mode="async")(app.wsgi_app)
+client = create_client(api_key="your-api-key")
+middleware = FlaskMiddleware(app, client)
 
 @app.route("/")
 def hello():
@@ -125,14 +125,13 @@ def hello():
 Add to `settings.py`:
 
 ```python
-JIDAR_API_KEY = "jidar_env_your_api_key"
-JIDAR_BASE_URL = "http://localhost:7656"
-JIDAR_MODE = "async"  # or "sync"
-JIDAR_EXCLUDE_PATHS = ["/health", "/admin"]
+ARGUS_API_KEY = "your-api-key"
+ARGUS_MODE = "async"  # or "sync"
+ARGUS_EXCLUDE_PATHS = ["/health", "/admin"]
 
 MIDDLEWARE = [
     ...
-    'jidar.middleware.django.JidarMiddleware',
+    'argus.middleware.django.DjangoMiddleware',
     ...
 ]
 ```
@@ -141,7 +140,7 @@ In views:
 
 ```python
 def my_view(request):
-    decision = request.jidar_decision
+    decision = request.argus_decision
     if decision.verdict == "block":
         return HttpResponseForbidden("Blocked")
     ...
@@ -151,11 +150,11 @@ def my_view(request):
 
 ```python
 from starlette.applications import Starlette
-from jidar import create_client
-from jidar.middleware.starlette import StarletteMiddleware
+from argus import create_client
+from argus.middleware.starlette import StarletteMiddleware
 
 app = Starlette()
-client = create_client(api_key="jidar_env_...")
+client = create_client(api_key="your-api-key")
 
 app.add_middleware(
     StarletteMiddleware,
@@ -168,8 +167,7 @@ app.add_middleware(
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `api_key` | string | (required) | Your Jidar API Key |
-| `base_url` | string | `http://localhost:7656` | Jidar API base URL |
+| `api_key` | string | (required) | Your Argus API Key |
 | `timeout` | float | `30.0` | Request timeout in seconds |
 | `max_retries` | int | `3` | Maximum retry attempts |
 | `circuit_breaker_threshold` | int | `5` | Failures before circuit opens |
@@ -180,7 +178,7 @@ app.add_middleware(
 ### MiddlewareConfig
 
 ```python
-from jidar import MiddlewareConfig, create_middleware
+from argus.middleware.base import MiddlewareConfig
 
 config = MiddlewareConfig(
     mode="async",                    # "sync", "async", or "hybrid"
@@ -194,23 +192,23 @@ config = MiddlewareConfig(
 ## Error Handling
 
 ```python
-from jidar import (
-    JidarError,
-    JidarAuthenticationError,
-    JidarRateLimitError,
-    JidarTimeoutError,
-    JidarCircuitOpenError,
+from argus import (
+    ArgusError,
+    ArgusAuthenticationError,
+    ArgusRateLimitError,
+    ArgusTimeoutError,
+    ArgusCircuitOpenError,
 )
 
 try:
     event = client.ingest({...})
-except JidarAuthenticationError as e:
+except ArgusAuthenticationError as e:
     print(f"Invalid API key: {e}")
-except JidarRateLimitError as e:
+except ArgusRateLimitError as e:
     print(f"Rate limited, retry after {e.retry_after}s")
-except JidarCircuitOpenError as e:
+except ArgusCircuitOpenError as e:
     print(f"Service unavailable: {e}")
-except JidarError as e:
+except ArgusError as e:
     print(f"Error: {e}")
 ```
 
@@ -234,8 +232,8 @@ events = client.flush_queue()
 
 ### Sync vs Async Mode
 
-- **Async Mode** (Recommended): Events are queued and processed in the background. This ensures your application remains highly responsive. Security verdicts are available via request headers for downstream visibility.
-- **Sync Mode**: Use this when you need active enforcement. The middleware waits for a Jidar verdict before proceeding, allowing you to block suspicious requests before they reach your business logic.
+- **Async Mode** (Recommended): Events are queued and processed in the background. This ensures your application remains highly responsive. Security verdicts are available via request state for downstream visibility.
+- **Sync Mode**: Use this when you need active enforcement. The middleware waits for a verdict before proceeding, allowing you to block suspicious requests before they reach your business logic.
 
 ## License
 

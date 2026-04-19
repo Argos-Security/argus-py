@@ -7,15 +7,15 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .base import MiddlewareConfig
-from ..client import JidarClient
+from ..client import ArgusClient
 
-logger = logging.getLogger("jidar.middleware.fastapi")
+logger = logging.getLogger("argus.middleware.fastapi")
 
 
 class FastAPIMiddleware(BaseHTTPMiddleware):
     """FastAPI middleware for Jidar security."""
 
-    def __init__(self, app: Any, client: JidarClient, config: Optional[MiddlewareConfig] = None):
+    def __init__(self, app: Any, client: ArgusClient, config: Optional[MiddlewareConfig] = None):
         super().__init__(app)
         self.client = client
         self.config = config or MiddlewareConfig()

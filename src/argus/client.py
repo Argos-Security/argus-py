@@ -18,16 +18,16 @@ from urllib.request import Request, urlopen
 from urllib.parse import urljoin
 
 from .errors import (
-    JidarError,
-    JidarAPIError,
-    JidarAuthenticationError,
-    JidarRateLimitError,
-    JidarTimeoutError,
-    JidarCircuitOpenError,
+    ArgusError,
+    ArgusAPIError,
+    ArgusAuthenticationError,
+    ArgusRateLimitError,
+    ArgusTimeoutError,
+    ArgusCircuitOpenError,
 )
-from .models import Decision, Event, BlockStatus
+from .models import Decision, Event, BlockStatus, BlocklistEntry
 
-logger = logging.getLogger("jidar")
+logger = logging.getLogger("argus")
 
 
 class RetryStrategy(str, Enum):
@@ -39,7 +39,7 @@ class RetryStrategy(str, Enum):
 
 
 @dataclass
-class JidarConfig:
+class ArgusConfig:
     """Configuration for the Jidar client."""
 
     api_key: str
@@ -55,9 +55,11 @@ class JidarConfig:
     max_connections: int = 100
     queue_size: int = 1000
     sync_mode: bool = False
+    auto_block_on_block: bool = False  # Automatically block IP when ingest returns BLOCK verdict
+    auto_block_ttl: float = 3600.0  # TTL in seconds for auto-blocked IPs (default 1 hour)
 
 
-class JidarClient:
+class ArgusClient:
     """
     Main client for interacting with the Jidar security API.
 
@@ -68,9 +70,9 @@ class JidarClient:
     - Request queuing for resilience
 
     Example:
-        client = JidarClient(
-            api_key="jidar_env_...",
-            base_url="https://api.jidar.io"
+        client = ArgusClient(
+            api_key="argus_env_...",
+            base_url="https://api.argus.io"
         )
 
         # Ingest event
@@ -286,13 +288,26 @@ class JidarClient:
         response = self._request("POST", "/api/v1/ingest", json_data=data)
 
         # Build event with signal/verdict from response
-        return Event(
+        event = Event(
             ID=response.get("event_id"),
             id=response.get("event_id"),
             signal=response.get("verdict"),
             anomaly_score=response.get("anomaly_score", 0),
             payload=payload,
         )
+
+        # Auto-block IP if verdict is BLOCK and auto-block is enabled
+        if self.config.auto_block_on_block and response.get("verdict", "").upper() == "BLOCK":
+            client_ip = metadata.get("client_ip") if metadata else None
+            env_id = metadata.get("env_id") if metadata else None
+            if client_ip and env_id:
+                try:
+                    self.block_ip(client_ip, env_id, "auto_blocked: ML verdict")
+                    logger.info(f"[Jidar] Auto-blocked IP {client_ip} after BLOCK verdict")
+                except Exception as e:
+                    logger.error(f"[Jidar] Auto-block failed for IP {client_ip}: {e}")
+
+        return event
 
     def ingest_batch(
         self,
@@ -462,6 +477,102 @@ class JidarClient:
 
         return status
 
+    def get_blocklist(self) -> list[BlocklistEntry]:
+        """
+        Get all blocklist entries.
+
+        Returns:
+            List of blocklist entries
+        """
+        response = self._request("GET", "/api/v1/admin/blocklist")
+        entries = []
+        if isinstance(response, list):
+            for item in response:
+                if isinstance(item, dict):
+                    entries.append(
+                        BlocklistEntry(
+                            id=item.get("id"),
+                            type=item.get("type"),
+                            value=item.get("value"),
+                            reason=item.get("reason", ""),
+                            blocked_at=item.get("blocked_at", ""),
+                            expires_at=item.get("expires_at"),
+                            environment_id=item.get("environment_id", ""),
+                        )
+                    )
+        return entries
+
+    def block_ip(self, ip: str, environment_id: str, reason: str = "") -> BlocklistEntry:
+        """
+        Add an IP to the blocklist.
+
+        Args:
+            ip: The IP address to block
+            environment_id: The environment ID
+            reason: Optional reason for blocking
+
+        Returns:
+            BlocklistEntry: The created blocklist entry
+        """
+        data = {
+            "type": "ip",
+            "value": ip,
+            "environment_id": environment_id,
+        }
+        if reason:
+            data["reason"] = reason
+
+        response = self._request("POST", "/api/v1/admin/blocklist", json_data=data)
+        return BlocklistEntry(
+            id=response.get("id"),
+            type=response.get("type"),
+            value=response.get("value"),
+            reason=response.get("reason", ""),
+            blocked_at=response.get("blocked_at", ""),
+            expires_at=response.get("expires_at"),
+            environment_id=response.get("environment_id", ""),
+        )
+
+    def block_user(self, user_id: str, environment_id: str, reason: str = "") -> BlocklistEntry:
+        """
+        Add a user to the blocklist.
+
+        Args:
+            user_id: The user ID to block
+            environment_id: The environment ID
+            reason: Optional reason for blocking
+
+        Returns:
+            BlocklistEntry: The created blocklist entry
+        """
+        data = {
+            "type": "user",
+            "value": user_id,
+            "environment_id": environment_id,
+        }
+        if reason:
+            data["reason"] = reason
+
+        response = self._request("POST", "/api/v1/admin/blocklist", json_data=data)
+        return BlocklistEntry(
+            id=response.get("id"),
+            type=response.get("type"),
+            value=response.get("value"),
+            reason=response.get("reason", ""),
+            blocked_at=response.get("blocked_at", ""),
+            expires_at=response.get("expires_at"),
+            environment_id=response.get("environment_id", ""),
+        )
+
+    def unblock(self, entry_id: str) -> None:
+        """
+        Remove an entry from the blocklist.
+
+        Args:
+            entry_id: The blocklist entry ID to remove
+        """
+        self._request("DELETE", f"/api/v1/admin/blocklist/{entry_id}")
+
     async def ahealth_check(self) -> dict:
         """Check the health of the Jidar API (async)."""
         return self.health_check()
@@ -485,6 +596,24 @@ class JidarClient:
         Check if an IP or user_id is blocked (async).
         """
         return self.check_access(ip, user_id)
+
+    async def aget_blocklist(self) -> list[BlocklistEntry]:
+        """Get all blocklist entries (async)."""
+        return self.get_blocklist()
+
+    async def ablock_ip(self, ip: str, environment_id: str, reason: str = "") -> BlocklistEntry:
+        """Add an IP to the blocklist (async)."""
+        return self.block_ip(ip, environment_id, reason)
+
+    async def ablock_user(
+        self, user_id: str, environment_id: str, reason: str = ""
+    ) -> BlocklistEntry:
+        """Add a user to the blocklist (async)."""
+        return self.block_user(user_id, environment_id, reason)
+
+    async def aunblock(self, entry_id: str) -> None:
+        """Remove an entry from the blocklist (async)."""
+        return self.unblock(entry_id)
 
     async def aingest(self, payload: dict, metadata: Optional[dict] = None) -> Event:
         """Ingest a single event to the Jidar API (async)."""
@@ -512,14 +641,14 @@ class JidarClient:
         """Close the client and release resources."""
         pass
 
-    def __enter__(self) -> "JidarClient":
+    def __enter__(self) -> "ArgusClient":
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         self.close()
 
     def __repr__(self) -> str:
-        return f"JidarClient(base_url={self.config.base_url}, api_key=***)"
+        return f"ArgusClient(base_url={self.config.base_url}, api_key=***)"
 
 
 # Convenience function for quick initialization
@@ -527,9 +656,9 @@ def create_client(
     api_key: str,
     base_url: str = "http://localhost:7656",
     **kwargs,
-) -> JidarClient:
+) -> ArgusClient:
     """
-    Create a JidarClient with sensible defaults.
+    Create a ArgusClient with sensible defaults.
 
     Args:
         api_key: Your Jidar API key (env or environment key)
@@ -537,9 +666,9 @@ def create_client(
         **kwargs: Additional configuration options
 
     Returns:
-        JidarClient: Configured client instance
+        ArgusClient: Configured client instance
     """
-    return JidarClient(
+    return ArgusClient(
         {
             "api_key": api_key,
             "base_url": base_url,

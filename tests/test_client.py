@@ -4,8 +4,8 @@ import pytest
 from unittest.mock import Mock, patch, MagicMock
 import httpx
 
-from jidar import create_client, JidarClient, JidarConfig, Decision, Event
-from jidar.errors import (
+from argus import create_client, JidarClient, JidarConfig, Decision, Event
+from argus.errors import (
     JidarError,
     JidarAuthenticationError,
     JidarRateLimitError,

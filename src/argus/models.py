@@ -167,3 +167,47 @@ class BlockStatus:
             "blocked": self.blocked,
             "block_reason": self.block_reason,
         }
+
+
+class BlocklistEntry:
+    """Represents an entry in the blocklist."""
+
+    def __init__(
+        self,
+        id: str,
+        type: str,
+        value: str,
+        reason: str = "",
+        blocked_at: str = "",
+        expires_at: Optional[str] = None,
+        environment_id: str = "",
+    ):
+        self.id = id
+        self.type = type
+        self.value = value
+        self.reason = reason
+        self.blocked_at = blocked_at
+        self.expires_at = expires_at
+        self.environment_id = environment_id
+
+    def __repr__(self) -> str:
+        return f"BlocklistEntry(type={self.type}, value={self.value})"
+
+    @property
+    def is_ip(self) -> bool:
+        return self.type == "ip"
+
+    @property
+    def is_user(self) -> bool:
+        return self.type == "user"
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "type": self.type,
+            "value": self.value,
+            "reason": self.reason,
+            "blocked_at": self.blocked_at,
+            "expires_at": self.expires_at,
+            "environment_id": self.environment_id,
+        }

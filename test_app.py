@@ -1,7 +1,7 @@
 """
 Jidar Test App - FastAPI with Jidar SDK Middleware
 
-This is a test application that demonstrates how to integrate the jidar-py SDK
+This is a test application that demonstrates how to integrate the argus-py SDK
 as middleware over FastAPI endpoints.
 
 Requirements:
@@ -26,18 +26,18 @@ import uvicorn
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from jidar import create_client
-from jidar.middleware.fastapi import FastAPIMiddleware
-from jidar.middleware.base import MiddlewareConfig
+from argus import create_client
+from argus.middleware.fastapi import FastAPIMiddleware
+from argus.middleware.base import MiddlewareConfig
 
 
-JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "jidar_env_491b41bcc413856f9429c22e6371adea")
+JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argus_env_491b41bcc413856f9429c22e6371adea")
 JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://localhost:7656")
 APP_HOST = os.environ.get("APP_HOST", "0.0.0.0")
 APP_PORT = int(os.environ.get("APP_PORT", "8000"))
 
 
-jidar_client = create_client(
+argus_client = create_client(
     api_key=JIDAR_API_KEY,
     base_url=JIDAR_BASE_URL,
     max_retries=3,
@@ -49,14 +49,14 @@ jidar_client = create_client(
 async def lifespan(app: FastAPI) -> AsyncGenerator[Any, None]:
     print(f"Connecting to Jidar at {JIDAR_BASE_URL}...")
     try:
-        health = jidar_client.health_check()
+        health = argus_client.health_check()
         print(f"Jidar backend connected: {health}")
     except Exception as e:
         print(f"Warning: Could not connect to Jidar backend: {e}")
         print("Middleware will operate in degraded mode")
     yield
     print("Shutting down...")
-    jidar_client.close()
+    argus_client.close()
 
 
 app = FastAPI(
@@ -69,11 +69,11 @@ app = FastAPI(
 
 app.add_middleware(
     FastAPIMiddleware,
-    client=jidar_client,
+    client=argus_client,
     config=MiddlewareConfig(
         mode="sync",
         include_headers=True,
-        exclude_paths=["/health", "/docs", "/openapi.json", "/jidar-status"],
+        exclude_paths=["/health", "/docs", "/openapi.json", "/argus-status"],
     ),
 )
 
@@ -88,17 +88,17 @@ async def health() -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 
-@app.get("/jidar-status")
-async def jidar_status() -> JSONResponse:
+@app.get("/argus-status")
+async def argus_status() -> JSONResponse:
     try:
-        health = jidar_client.health_check()
+        health = argus_client.health_check()
 
-        test_event = jidar_client.ingest(
+        test_event = argus_client.ingest(
             payload={"event_type": "health_check", "status": "success"},
             metadata={"source": "test-app"},
         )
 
-        decision = jidar_client.get_decision(test_event.id)
+        decision = argus_client.get_decision(test_event.id)
 
         return JSONResponse(
             {
@@ -238,7 +238,7 @@ if __name__ == "__main__":
     print("Endpoints:")
     print("  GET  /                 - Root")
     print("  GET  /health           - Health check")
-    print("  GET  /jidar-status     - Jidar connection status")
+    print("  GET  /argus-status     - Jidar connection status")
     print("  GET  /api/users        - List users")
     print("  GET  /api/users/:id    - Get user")
     print("  POST /api/users        - Create user")

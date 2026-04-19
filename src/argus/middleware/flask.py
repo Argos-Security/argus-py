@@ -4,10 +4,10 @@ import logging
 from typing import Any, Optional
 
 from .base import MiddlewareConfig
-from ..client import JidarClient
+from ..client import ArgusClient
 from ..models import Decision
 
-logger = logging.getLogger("jidar.middleware.flask")
+logger = logging.getLogger("argus.middleware.flask")
 
 
 class FlaskMiddleware:
@@ -121,7 +121,7 @@ class FlaskMiddleware:
                 )
                 signal = event.signal or "allow"
                 decision = Decision(verdict=signal, reason="ingest_response")
-                g.jidar_decision = decision
+                g.argus_decision = decision
 
                 if decision.verdict.lower() == "block":
                     return {"error": "blocked", "reason": decision.reason}, 403
@@ -143,8 +143,8 @@ class FlaskMiddleware:
         """Add Jidar headers to response."""
         from flask import g
 
-        if hasattr(g, "jidar_decision"):
-            decision = g.jidar_decision
+        if hasattr(g, "argus_decision"):
+            decision = g.argus_decision
             response.headers["X-Jidar-Verdict"] = decision.verdict
             response.headers["X-Jidar-Reason"] = decision.reason
         else:
