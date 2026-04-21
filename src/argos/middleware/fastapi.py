@@ -1,4 +1,4 @@
-"""Jidar SDK - FastAPI Middleware"""
+"""argos SDK - FastAPI Middleware"""
 
 import logging
 from typing import Any, Optional
@@ -7,15 +7,15 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .base import MiddlewareConfig
-from ..client import ArgusClient
+from ..client import argosClient
 
 logger = logging.getLogger("argus.middleware.fastapi")
 
 
 class FastAPIMiddleware(BaseHTTPMiddleware):
-    """FastAPI middleware for Jidar security."""
+    """FastAPI middleware for argos security."""
 
-    def __init__(self, app: Any, client: ArgusClient, config: Optional[MiddlewareConfig] = None):
+    def __init__(self, app: Any, client: argosClient, config: Optional[MiddlewareConfig] = None):
         super().__init__(app)
         self.client = client
         self.config = config or MiddlewareConfig()
@@ -175,17 +175,17 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
             return False, ""
 
     async def dispatch(self, request: Request, call_next):
-        """Process the request through Jidar."""
+        """Process the request through argos."""
         if self.should_skip(request.url.path):
             return await call_next(request)
 
         blocked, reason = await self.check_blocklist(request)
         if blocked:
             return Response(
-                content='{"error": "blocked", "reason": "IP blocked by Jidar: ' + reason + '"}',
+                content='{"error": "blocked", "reason": "IP blocked by argos: ' + reason + '"}',
                 status_code=403,
                 media_type="application/json",
-                headers={"X-Jidar-Verdict": "block", "X-Jidar-Reason": "ip_blocked:" + reason},
+                headers={"X-argos-Verdict": "block", "X-argos-Reason": "ip_blocked:" + reason},
             )
 
         decision = await self.process(request)
@@ -198,7 +198,7 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
             )
 
         response = await call_next(request)
-        response.headers["X-Jidar-Verdict"] = decision.verdict
-        response.headers["X-Jidar-Reason"] = decision.reason
+        response.headers["X-argos-Verdict"] = decision.verdict
+        response.headers["X-argos-Reason"] = decision.reason
 
         return response

@@ -1,41 +1,34 @@
-# Argus Security SDK
+# argos Security SDK
 
-A production-grade Python SDK for integrating Argus security services into your application.
+A production-grade Python SDK for real-time threat detection and fraud prevention. argos monitors every request, scores risk using ML, and lets you block threats instantly or asynchronously.
 
 ## Features
 
-- **Security at AI Speed**: Stop malicious intent before it reaches your core logic.
-- **Zero Latency (Async Mode)**: Integrated non-blocking event ingestion ensures no performance impact.
-- **Hybrid Security Model**: Choose between instant async ingestion or synchronous decision enforcement.
-- **Production Grade**: Built-in circuit breaker, exponential backoff, and local event queuing.
-- **Drop-in Middlewares**: First-class support for FastAPI, Flask, Django, and Starlette.
+- **AI-Powered Detection**: ML models analyze requests in real-time
+- **Zero Latency**: Async mode queues events without blocking your app
+- **Sync Enforcement**: Block malicious requests before they reach your logic
+- **Circuit Breaker**: Built-in resilience with exponential backoff
+- **Framework Middleware**: Drop-in support for FastAPI, Flask, Django, Starlette
 
 ## Installation
 
 ```bash
-# Basic installation
-pip install argus
+pip install argos
 
 # With framework support
-pip install argus[fastapi]    # FastAPI + Starlette
-pip install argus[flask]     # Flask
-pip install argus[django]    # Django
-pip install argus[all]       # All frameworks
+pip install argos[fastapi]    # FastAPI + Starlette
+pip install argos[flask]     # Flask
+pip install argos[django]     # Django
+pip install argos[all]      # Everything
 ```
 
 ## Quick Start
 
-### Manual Integration
-
 ```python
-from argus import create_client, Decision
+from argos import create_client
 
-# Initialize client
-client = create_client(
-    api_key="your-api-key",
-)
+client = create_client(api_key="your-api-key")
 
-# Ingest an event
 event = client.ingest({
     "event_type": "login",
     "user_id": "user123",
@@ -43,81 +36,35 @@ event = client.ingest({
     "status": "success"
 })
 
-# Get decision
-decision = client.get_decision(event.id)
-
-if decision.verdict == "block":
-    print(f"Blocked: {decision.reason}")
-else:
-    print("Allowed")
+if event.signal == "BLOCK":
+    print("Threat detected!")
 ```
 
-### Async Usage
+## With Middleware
 
-```python
-import asyncio
-from argus import create_client
-
-async def main():
-    client = create_client(api_key="your-api-key")
-    
-    # Async operations
-    event = await client.aingest({
-        "event_type": "login",
-        "user_id": "user123",
-    })
-    
-    decision = await client.aget_decision(event.id)
-    print(f"Verdict: {decision.verdict}")
-    
-    await client.aclose()
-
-asyncio.run(main())
-```
-
-## Middleware Integration
-
-### FastAPI / Starlette
+### FastAPI
 
 ```python
 from fastapi import FastAPI
-from argus import create_client
-from argus.middleware.fastapi import FastAPIMiddleware
+from argos import create_client
+from argos.middleware.fastapi import FastAPIMiddleware
 
 app = FastAPI()
-
-# Initialize client
 client = create_client(api_key="your-api-key")
 
-# Add middleware (async mode - non-blocking)
-app.add_middleware(
-    FastAPIMiddleware,
-    client=client,
-    mode="async"  # or "sync" to wait for decision
-)
-
-@app.get("/protected")
-async def protected_route(request):
-    # Access decision from request state
-    decision = request.state.argus_decision
-    return {"verdict": decision.verdict, "reason": decision.reason}
+app.add_middleware(FastAPIMiddleware, client=client, mode="async")
 ```
 
 ### Flask
 
 ```python
 from flask import Flask
-from argus import create_client
-from argus.middleware.flask import FlaskMiddleware
+from argos import create_client
+from argos.middleware.flask import FlaskMiddleware
 
 app = Flask(__name__)
-
 client = create_client(api_key="your-api-key")
-middleware = FlaskMiddleware(app, client)
-
-@app.route("/")
-def hello():
-    return "Hello World"
+FlaskMiddleware(app, client)
 ```
 
 ### Django
@@ -125,115 +72,90 @@ def hello():
 Add to `settings.py`:
 
 ```python
-ARGUS_API_KEY = "your-api-key"
-ARGUS_MODE = "async"  # or "sync"
-ARGUS_EXCLUDE_PATHS = ["/health", "/admin"]
+ARGOS_API_KEY = "your-api-key"
 
 MIDDLEWARE = [
     ...
-    'argus.middleware.django.DjangoMiddleware',
+    'argos.middleware.django.DjangoMiddleware',
     ...
 ]
 ```
 
-In views:
+## Configuration
 
 ```python
-def my_view(request):
-    decision = request.argus_decision
-    if decision.verdict == "block":
-        return HttpResponseForbidden("Blocked")
-    ...
-```
+from argos import create_client
 
-### Starlette
-
-```python
-from starlette.applications import Starlette
-from argus import create_client
-from argus.middleware.starlette import StarletteMiddleware
-
-app = Starlette()
-client = create_client(api_key="your-api-key")
-
-app.add_middleware(
-    StarletteMiddleware,
-    client=client,
-    mode="async"
+client = create_client(
+    api_key="your-api-key",
+    timeout=30.0,
+    max_retries=3,
+    queue_size=1000,
+    circuit_breaker_threshold=5,
+    circuit_breaker_timeout=60.0,
 )
 ```
 
-## Configuration Options
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `api_key` | string | (required) | Your Argus API Key |
-| `timeout` | float | `30.0` | Request timeout in seconds |
-| `max_retries` | int | `3` | Maximum retry attempts |
-| `circuit_breaker_threshold` | int | `5` | Failures before circuit opens |
-| `circuit_breaker_timeout` | float | `60.0` | Seconds before circuit resets |
-| `max_connections` | int | `100` | HTTP connection pool size |
-| `queue_size` | int | `1000` | Event queue size |
-
-### MiddlewareConfig
+### Middleware Options
 
 ```python
-from argus.middleware.base import MiddlewareConfig
+from argos.middleware.base import MiddlewareConfig
 
 config = MiddlewareConfig(
-    mode="async",                    # "sync", "async", or "hybrid"
-    include_headers=True,            # Include request headers in events
-    include_body=False,               # Include request body in events
-    exclude_paths=["/health"],        # Paths to skip
-    identity_header="X-User-ID",     # Header to extract user ID
+    mode="async",              # "sync" to block, "async" to queue
+    include_headers=True,       # include request headers in events
+    exclude_paths=["/health"], # skip these paths
+    identity_header="X-User-ID",
 )
 ```
 
 ## Error Handling
 
 ```python
-from argus import (
-    ArgusError,
-    ArgusAuthenticationError,
-    ArgusRateLimitError,
-    ArgusTimeoutError,
-    ArgusCircuitOpenError,
+from argos import (
+    argosError,
+    argosAuthenticationError,
+    argosRateLimitError,
+    argosTimeoutError,
+    argosCircuitOpenError,
 )
 
 try:
     event = client.ingest({...})
-except ArgusAuthenticationError as e:
-    print(f"Invalid API key: {e}")
-except ArgusRateLimitError as e:
-    print(f"Rate limited, retry after {e.retry_after}s")
-except ArgusCircuitOpenError as e:
-    print(f"Service unavailable: {e}")
-except ArgusError as e:
-    print(f"Error: {e}")
+except argosAuthenticationError:
+    print("Invalid API key")
+except argosRateLimitError as e:
+    print(f"Rate limited, retry in {e.retry_after}s")
+except argosCircuitOpenError:
+    print("argos is unavailable")
 ```
 
-## Production Considerations
-
-### High Throughput
-
-Use the event queue for high-throughput scenarios:
+## Async Usage
 
 ```python
-# Queue events (non-blocking)
-for request in incoming_requests:
-    client.queue_event({
-        "event_type": "request",
-        "path": request.url,
-    })
+import asyncio
+from argos import create_client
 
-# Flush when convenient
-events = client.flush_queue()
+async def main():
+    client = create_client(api_key="your-api-key")
+    event = await client.aingest({"event_type": "login", "user_id": "user123"})
+    print(event.signal)
+
+asyncio.run(main())
 ```
 
-### Sync vs Async Mode
+## High Throughput
 
-- **Async Mode** (Recommended): Events are queued and processed in the background. This ensures your application remains highly responsive. Security verdicts are available via request state for downstream visibility.
-- **Sync Mode**: Use this when you need active enforcement. The middleware waits for a verdict before proceeding, allowing you to block suspicious requests before they reach your business logic.
+Queue events during peak traffic, flush when convenient:
+
+```python
+# Queue without blocking
+for req in requests:
+    client.queue_event({"event_type": "request", "path": req.url})
+
+# Process queued events
+events = client.flush_queue()
+```
 
 ## License
 

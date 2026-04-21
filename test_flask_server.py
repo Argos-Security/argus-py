@@ -7,20 +7,20 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 
 from flask import Flask, jsonify, request
-from argus import create_client
-from argus.middleware.flask import FlaskMiddleware
-from argus.middleware.base import MiddlewareConfig
+from argos import create_client
+from argos.middleware.flask import FlaskMiddleware
+from argos.middleware.base import MiddlewareConfig
 
-JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argus_env_491b41bcc413856f9429c22e6371adea")
-JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://localhost:7656")
+JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argos_env_491b41bcc413856f9429c22e6371adea")
+JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://argos-api.tachynoix.net")
 PORT = int(os.environ.get("PORT", "8001"))
 
-argus_client = create_client(api_key=JIDAR_API_KEY, base_url=JIDAR_BASE_URL)
+argos_client = create_client(api_key=JIDAR_API_KEY, base_url=JIDAR_BASE_URL)
 app = Flask(__name__)
 
 # Use async mode to allow requests through
 config = MiddlewareConfig(mode="async", include_headers=True, exclude_paths=["/health", "/static"])
-FlaskMiddleware(app, argus_client, config)
+FlaskMiddleware(app, argos_client, config)
 
 
 @app.route("/")

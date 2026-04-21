@@ -1,4 +1,4 @@
-"""Jidar SDK - Starlette Middleware"""
+"""argos SDK - Starlette Middleware"""
 
 import logging
 from typing import Any, Callable, Optional
@@ -9,15 +9,15 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from .base import BaseMiddleware, MiddlewareConfig
-from ..client import ArgusClient
+from ..client import argosClient
 
 logger = logging.getLogger("argus.middleware.starlette")
 
 
 class StarletteMiddleware(BaseHTTPMiddleware):
-    """Starlette middleware for Jidar security."""
+    """Starlette middleware for argos security."""
 
-    def __init__(self, app: Any, client: ArgusClient, config: Optional[MiddlewareConfig] = None):
+    def __init__(self, app: Any, client: argosClient, config: Optional[MiddlewareConfig] = None):
         super().__init__(app)
         BaseMiddleware.__init__(self, client, config)
 
@@ -64,7 +64,7 @@ class StarletteMiddleware(BaseHTTPMiddleware):
         return None
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        """Process the request through Jidar."""
+        """Process the request through argos."""
         if self.should_skip(request.url.path):
             return await call_next(request)
 
@@ -78,7 +78,7 @@ class StarletteMiddleware(BaseHTTPMiddleware):
             )
 
         response = await call_next(request)
-        response.headers["X-Jidar-Verdict"] = decision.verdict
-        response.headers["X-Jidar-Reason"] = decision.reason
+        response.headers["X-argos-Verdict"] = decision.verdict
+        response.headers["X-argos-Reason"] = decision.reason
 
         return response

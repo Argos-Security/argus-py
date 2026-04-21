@@ -9,7 +9,7 @@ Usage:
     2. Run: python test_server.py
     3. Test with curl (see below)
 
-API Key: argus_env_abe8c6e7542cf37b156cbca333c1d190f11bedd031e567aa0bbf091718d0526c
+API Key: argos_env_abe8c6e7542cf37b156cbca333c1d190f11bedd031e567aa0bbf091718d0526c
 """
 
 import sys
@@ -22,16 +22,16 @@ from fastapi.responses import JSONResponse
 import uvicorn
 
 # Import Jidar SDK
-from argus import create_client
-from argus.middleware.fastapi import FastAPIMiddleware
-from argus.middleware.base import MiddlewareConfig
+from argos import create_client
+from argos.middleware.fastapi import FastAPIMiddleware
+from argos.middleware.base import MiddlewareConfig
 
 # Configuration
-JIDAR_API_KEY = "argus_env_abe8c6e7542cf37b156cbca333c1d190f11bedd031e567aa0bbf091718d0526c"
-JIDAR_BASE_URL = "http://localhost:7656"
+JIDAR_API_KEY = "argos_env_abe8c6e7542cf37b156cbca333c1d190f11bedd031e567aa0bbf091718d0526c"
+JIDAR_BASE_URL = "http://argos-api.tachynoix.net"
 
 # Create Jidar client
-argus_client = create_client(
+argos_client = create_client(
     api_key=JIDAR_API_KEY,
     base_url=JIDAR_BASE_URL,
     max_retries=3,
@@ -44,7 +44,7 @@ app = FastAPI(title="Jidar Test Server", version="1.0.0")
 # Add Jidar middleware with blocklist checking
 app.add_middleware(
     FastAPIMiddleware,
-    client=argus_client,
+    client=argos_client,
     config=MiddlewareConfig(mode="sync", exclude_paths=["/health", "/", "/docs", "/openapi.json"]),
 )
 
@@ -89,20 +89,20 @@ async def admin():
     return {"message": "Admin panel"}
 
 
-@app.get("/argus-status")
-async def argus_status():
+@app.get("/argos-status")
+async def argos_status():
     """Check Jidar connection status"""
     try:
-        health = argus_client.health_check()
+        health = argos_client.health_check()
 
         # Test ingestion
-        test_event = argus_client.ingest(
+        test_event = argos_client.ingest(
             payload={"event_type": "test", "status": "success"},
             metadata={"source": "health-check", "externalID": "health-check-test"},
         )
 
         # Get decision
-        decision = argus_client.get_decision(test_event.id)
+        decision = argos_client.get_decision(test_event.id)
 
         return {
             "status": "connected",
@@ -130,7 +130,7 @@ if __name__ == "__main__":
     print("  curl http://localhost:8000/")
     print("  curl http://localhost:8000/test")
     print('  curl http://localhost:8000/login -X POST -d \'{"username":"test"}\'')
-    print("  curl http://localhost:8000/argus-status")
+    print("  curl http://localhost:8000/argos-status")
     print()
     print("=" * 60)
 

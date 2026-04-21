@@ -9,20 +9,20 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from argus import create_client
-from argus.middleware.fastapi import FastAPIMiddleware
-from argus.middleware.base import MiddlewareConfig
+from argos import create_client
+from argos.middleware.fastapi import FastAPIMiddleware
+from argos.middleware.base import MiddlewareConfig
 from fastapi.testclient import TestClient
 
-JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argus_env_491b41bcc413856f9429c22e6371adea")
-JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://localhost:7656")
+JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argos_env_491b41bcc413856f9429c22e6371adea")
+JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://argos-api.tachynoix.net")
 PORT = int(os.environ.get("PORT", "8002"))
 
-argus_client = create_client(api_key=JIDAR_API_KEY, base_url=JIDAR_BASE_URL)
+argos_client = create_client(api_key=JIDAR_API_KEY, base_url=JIDAR_BASE_URL)
 app = FastAPI(title="Test API")
 
 config = MiddlewareConfig(mode="async", include_headers=True, exclude_paths=["/health", "/static"])
-app.add_middleware(FastAPIMiddleware, client=argus_client, config=config)
+app.add_middleware(FastAPIMiddleware, client=argos_client, config=config)
 
 
 @app.get("/")

@@ -1,15 +1,15 @@
-"""Argus SDK - Error Types"""
+"""argos SDK - Error Types"""
 
 
-class ArgusError(Exception):
-    """Base exception for all Argus errors."""
+class argosError(Exception):
+    """Base exception for all argos errors."""
 
     def __init__(self, message: str):
         self.message = message
         super().__init__(self.message)
 
 
-class ArgusAPIError(ArgusError):
+class argosAPIError(argosError):
     """Exception for API errors (non-2xx responses)."""
 
     def __init__(self, message: str, status_code: int, response: str):
@@ -19,13 +19,13 @@ class ArgusAPIError(ArgusError):
         super().__init__(self.message)
 
 
-class ArgusAuthenticationError(ArgusAPIError):
+class argosAuthenticationError(argosAPIError):
     """Exception for authentication errors (401)."""
 
     pass
 
 
-class ArgusRateLimitError(ArgusAPIError):
+class argosRateLimitError(argosAPIError):
     """Exception for rate limit errors (429)."""
 
     def __init__(self, message: str, status_code: int, response: str, retry_after: float):
@@ -33,25 +33,25 @@ class ArgusRateLimitError(ArgusAPIError):
         self.retry_after = retry_after
 
 
-class ArgusTimeoutError(ArgusError):
+class argosTimeoutError(argosError):
     """Exception for timeout errors."""
 
     pass
 
 
-class ArgusCircuitOpenError(ArgusError):
+class argosCircuitOpenError(argosError):
     """Exception when circuit breaker is open."""
 
     pass
 
 
-class ArgusValidationError(ArgusError):
+class argosValidationError(argosError):
     """Exception for validation errors."""
 
     pass
 
 
-class ArgusQueueFullError(ArgusError):
+class argosQueueFullError(argosError):
     """Exception when event queue is full."""
 
     pass

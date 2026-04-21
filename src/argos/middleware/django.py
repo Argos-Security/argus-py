@@ -1,10 +1,10 @@
-"""Jidar SDK - Django Middleware"""
+"""argos SDK - Django Middleware"""
 
 import logging
 from typing import Any, Optional
 
 from .base import MiddlewareConfig
-from ..client import ArgusClient
+from ..client import argosClient
 from ..models import Decision
 
 logger = logging.getLogger("argus.middleware.django")
@@ -12,18 +12,18 @@ logger = logging.getLogger("argus.middleware.django")
 
 class DjangoMiddleware:
     """
-    Django middleware for Jidar security.
+    Django middleware for argos security.
 
     Usage in settings.py:
         MIDDLEWARE = [
             ...
-            'argus.middleware.django.JidarMiddleware',
+            'argus.middleware.django.argosMiddleware',
             ...
         ]
 
     And add to settings:
         JIDAR_API_KEY = 'your-api-key'
-        JIDAR_BASE_URL = 'http://localhost:7656'
+        JIDAR_BASE_URL = 'http://argos-api.tachynoix.net'
     """
 
     def __init__(self, get_response):
@@ -43,7 +43,7 @@ class DjangoMiddleware:
 
             from ..client import create_client
 
-            base_url = getattr(settings, "JIDAR_BASE_URL", "http://localhost:7656")
+            base_url = getattr(settings, "JIDAR_BASE_URL", "http://argos-api.tachynoix.net")
             self._client = create_client(api_key=api_key, base_url=base_url)
         return self._client
 
@@ -103,8 +103,8 @@ class DjangoMiddleware:
         response = self.get_response(request)
 
         # Add response headers
-        response["X-Jidar-Verdict"] = decision.verdict
-        response["X-Jidar-Reason"] = decision.reason
+        response["X-argos-Verdict"] = decision.verdict
+        response["X-argos-Reason"] = decision.reason
 
         return response
 

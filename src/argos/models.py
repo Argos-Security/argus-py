@@ -1,11 +1,11 @@
-"""Jidar SDK - Data Models"""
+"""argos SDK - Data Models"""
 
 from datetime import datetime
 from typing import Any, Optional
 
 
 class Event:
-    """Represents an event sent to Jidar."""
+    """Represents an event sent to argos."""
 
     def __init__(
         self,
@@ -58,7 +58,7 @@ class Event:
 
 
 class Decision:
-    """Represents a decision/verdict from Jidar."""
+    """Represents a decision/verdict from argos."""
 
     def __init__(
         self,
@@ -91,7 +91,7 @@ class Decision:
 
 
 class Investigation:
-    """Represents an investigation created by Jidar."""
+    """Represents an investigation created by argos."""
 
     def __init__(
         self,
@@ -112,7 +112,7 @@ class Investigation:
 
 
 class Session:
-    """Represents a session from Jidar."""
+    """Represents a session from argos."""
 
     def __init__(
         self,

@@ -1,4 +1,4 @@
-"""Jidar SDK - Middleware"""
+"""argos SDK - Middleware"""
 
 from .base import BaseMiddleware, MiddlewareConfig, create_middleware
 from .fastapi import FastAPIMiddleware

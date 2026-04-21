@@ -1,19 +1,19 @@
-"""Jidar SDK - Flask Middleware"""
+"""argos SDK - Flask Middleware"""
 
 import logging
 from typing import Any, Optional
 
 from .base import MiddlewareConfig
-from ..client import ArgusClient
+from ..client import argosClient
 from ..models import Decision
 
 logger = logging.getLogger("argus.middleware.flask")
 
 
 class FlaskMiddleware:
-    """Flask middleware for Jidar security."""
+    """Flask middleware for argos security."""
 
-    def __init__(self, app: Any, client: JidarClient, config: Optional[MiddlewareConfig] = None):
+    def __init__(self, app: Any, client: argosClient, config: Optional[MiddlewareConfig] = None):
         self.app = app
         self.client = client
         self.config = config or MiddlewareConfig()
@@ -102,12 +102,12 @@ class FlaskMiddleware:
             try:
                 blocked, reason = self.client.is_blocked(client_ip)
                 if blocked:
-                    response = {"error": "blocked", "reason": "IP blocked by Jidar: " + reason}
+                    response = {"error": "blocked", "reason": "IP blocked by argos: " + reason}
                     from flask import make_response
 
                     resp = make_response(response, 403)
-                    resp.headers["X-Jidar-Verdict"] = "block"
-                    resp.headers["X-Jidar-Reason"] = "ip_blocked:" + reason
+                    resp.headers["X-argos-Verdict"] = "block"
+                    resp.headers["X-argos-Reason"] = "ip_blocked:" + reason
                     return resp
             except Exception as e:
                 logger.error(f"Error checking blocklist: {e}")
@@ -140,15 +140,15 @@ class FlaskMiddleware:
         return None
 
     def _after_request(self, response):
-        """Add Jidar headers to response."""
+        """Add argos headers to response."""
         from flask import g
 
         if hasattr(g, "argus_decision"):
             decision = g.argus_decision
-            response.headers["X-Jidar-Verdict"] = decision.verdict
-            response.headers["X-Jidar-Reason"] = decision.reason
+            response.headers["X-argos-Verdict"] = decision.verdict
+            response.headers["X-argos-Reason"] = decision.reason
         else:
-            response.headers["X-Jidar-Verdict"] = "allow"
-            response.headers["X-Jidar-Reason"] = "async_pending"
+            response.headers["X-argos-Verdict"] = "allow"
+            response.headers["X-argos-Reason"] = "async_pending"
 
         return response

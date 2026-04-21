@@ -9,17 +9,17 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from flask import Flask, jsonify, request
-from argus import create_client
-from argus.middleware.flask import FlaskMiddleware
-from argus.middleware.base import MiddlewareConfig
+from argos import create_client
+from argos.middleware.flask import FlaskMiddleware
+from argos.middleware.base import MiddlewareConfig
 
 # Configuration
-JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argus_env_491b41bcc413856f9429c22e6371adea")
-JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://localhost:7656")
+JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argos_env_491b41bcc413856f9429c22e6371adea")
+JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://argos-api.tachynoix.net")
 PORT = int(os.environ.get("PORT", "8001"))
 
 # Create Jidar client
-argus_client = create_client(
+argos_client = create_client(
     api_key=JIDAR_API_KEY,
     base_url=JIDAR_BASE_URL,
 )
@@ -28,7 +28,7 @@ argus_client = create_client(
 app = Flask(__name__)
 
 # Add Jidar middleware using before_request
-app.config["JIDAR_CLIENT"] = argus_client
+app.config["JIDAR_CLIENT"] = argos_client
 app.config["JIDAR_CONFIG"] = MiddlewareConfig(
     mode="sync",
     include_headers=True,
@@ -37,11 +37,11 @@ app.config["JIDAR_CONFIG"] = MiddlewareConfig(
 
 
 @app.before_request
-def argus_middleware():
-    from argus.middleware.flask import FlaskMiddleware
+def argos_middleware():
+    from argos.middleware.flask import FlaskMiddleware
 
     # Actually apply the middleware logic directly here
-    from argus.middleware.base import MiddlewareConfig
+    from argos.middleware.base import MiddlewareConfig
 
     config = app.config.get("JIDAR_CONFIG", MiddlewareConfig())
     client = app.config.get("JIDAR_CLIENT")
@@ -78,7 +78,7 @@ def argus_middleware():
 
 
 @app.after_request
-def add_argus_headers(response):
+def add_argos_headers(response):
     response.headers["X-Jidar-Verdict"] = "allow"
     response.headers["X-Jidar-Reason"] = "processed"
     return response

@@ -1,31 +1,31 @@
-"""Tests for Jidar Python SDK"""
+"""Tests for argos Python SDK"""
 
 import pytest
 from unittest.mock import Mock, patch, MagicMock
 import httpx
 
-from argus import create_client, JidarClient, JidarConfig, Decision, Event
+from argus import create_client, argosClient, argosConfig, Decision, Event
 from argus.errors import (
-    JidarError,
-    JidarAuthenticationError,
-    JidarRateLimitError,
-    JidarTimeoutError,
-    JidarCircuitOpenError,
+    argosError,
+    argosAuthenticationError,
+    argosRateLimitError,
+    argosTimeoutError,
+    argosCircuitOpenError,
 )
 
 
-class TestJidarConfig:
-    """Test JidarConfig."""
+class TestargosConfig:
+    """Test argosConfig."""
     
     def test_config_from_string(self):
         """Test creating config from API key string."""
-        config = JidarConfig(api_key="test_key")
+        config = argosConfig(api_key="test_key")
         assert config.api_key == "test_key"
-        assert config.base_url == "http://localhost:7656"
+        assert config.base_url == "http://argos-api.tachynoix.net"
     
     def test_config_from_dict(self):
         """Test creating config from dict."""
-        config = JidarConfig({"api_key": "test_key", "base_url": "http://custom"})
+        config = argosConfig({"api_key": "test_key", "base_url": "http://custom"})
         assert config.api_key == "test_key"
         assert config.base_url == "http://custom"
 
@@ -75,7 +75,7 @@ class TestCreateClient:
         """Test create_client with defaults."""
         client = create_client(api_key="test_key")
         assert client.config.api_key == "test_key"
-        assert client.config.base_url == "http://localhost:7656"
+        assert client.config.base_url == "http://argos-api.tachynoix.net"
     
     def test_create_client_custom(self):
         """Test create_client with custom params."""

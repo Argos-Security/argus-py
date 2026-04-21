@@ -1,19 +1,19 @@
-"""Jidar SDK - Base Middleware"""
+"""argos SDK - Base Middleware"""
 
 import asyncio
 import logging
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Optional
 
-from ..client import ArgusClient
-from ..errors import ArgusError
+from ..client import argosClient
+from ..errors import argosError
 from ..models import Decision
 
 logger = logging.getLogger("argus.middleware")
 
 
 class MiddlewareConfig:
-    """Configuration for Jidar middleware."""
+    """Configuration for argos middleware."""
 
     def __init__(
         self,
@@ -33,9 +33,9 @@ class MiddlewareConfig:
 
 
 class BaseMiddleware(ABC):
-    """Base class for Jidar middleware."""
+    """Base class for argos middleware."""
 
-    def __init__(self, client: ArgusClient, config: Optional[MiddlewareConfig] = None):
+    def __init__(self, client: argosClient, config: Optional[MiddlewareConfig] = None):
         self.client = client
         self.config = config or MiddlewareConfig()
         self._queue_task: Optional[asyncio.Task] = None
@@ -98,7 +98,7 @@ class BaseMiddleware(ABC):
             # Use signal from ingest response directly
             signal = event.signal or "allow"
             return Decision(verdict=signal, reason="ingest_response")
-        except JidarError as e:
+        except argosError as e:
             logger.error(f"Error processing request: {e}")
             return Decision(verdict="allow", reason="error_allow")
 
@@ -144,8 +144,8 @@ class BaseMiddleware(ABC):
             return False, ""
 
 
-def create_middleware(client: ArgusClient, mode: str = "async", **kwargs):
-    """Create a Jidar middleware function."""
+def create_middleware(client: argosClient, mode: str = "async", **kwargs):
+    """Create a argos middleware function."""
     try:
         from .fastapi import FastAPIMiddleware
 

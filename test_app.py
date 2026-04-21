@@ -1,11 +1,11 @@
 """
 Jidar Test App - FastAPI with Jidar SDK Middleware
 
-This is a test application that demonstrates how to integrate the argus-py SDK
+This is a test application that demonstrates how to integrate the argos-py SDK
 as middleware over FastAPI endpoints.
 
 Requirements:
-    - Jidar backend running on http://localhost:7656
+    - Jidar backend running on http://argos-api.tachynoix.net
     - An API key from the Jidar environment
 
 Usage:
@@ -26,18 +26,18 @@ import uvicorn
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from argus import create_client
-from argus.middleware.fastapi import FastAPIMiddleware
-from argus.middleware.base import MiddlewareConfig
+from argos import create_client
+from argos.middleware.fastapi import FastAPIMiddleware
+from argos.middleware.base import MiddlewareConfig
 
 
-JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argus_env_491b41bcc413856f9429c22e6371adea")
-JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://localhost:7656")
+JIDAR_API_KEY = os.environ.get("JIDAR_API_KEY", "argos_env_491b41bcc413856f9429c22e6371adea")
+JIDAR_BASE_URL = os.environ.get("JIDAR_BASE_URL", "http://argos-api.tachynoix.net")
 APP_HOST = os.environ.get("APP_HOST", "0.0.0.0")
 APP_PORT = int(os.environ.get("APP_PORT", "8000"))
 
 
-argus_client = create_client(
+argos_client = create_client(
     api_key=JIDAR_API_KEY,
     base_url=JIDAR_BASE_URL,
     max_retries=3,
@@ -49,14 +49,14 @@ argus_client = create_client(
 async def lifespan(app: FastAPI) -> AsyncGenerator[Any, None]:
     print(f"Connecting to Jidar at {JIDAR_BASE_URL}...")
     try:
-        health = argus_client.health_check()
+        health = argos_client.health_check()
         print(f"Jidar backend connected: {health}")
     except Exception as e:
         print(f"Warning: Could not connect to Jidar backend: {e}")
         print("Middleware will operate in degraded mode")
     yield
     print("Shutting down...")
-    argus_client.close()
+    argos_client.close()
 
 
 app = FastAPI(
@@ -69,11 +69,11 @@ app = FastAPI(
 
 app.add_middleware(
     FastAPIMiddleware,
-    client=argus_client,
+    client=argos_client,
     config=MiddlewareConfig(
         mode="sync",
         include_headers=True,
-        exclude_paths=["/health", "/docs", "/openapi.json", "/argus-status"],
+        exclude_paths=["/health", "/docs", "/openapi.json", "/argos-status"],
     ),
 )
 
@@ -88,17 +88,17 @@ async def health() -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 
-@app.get("/argus-status")
-async def argus_status() -> JSONResponse:
+@app.get("/argos-status")
+async def argos_status() -> JSONResponse:
     try:
-        health = argus_client.health_check()
+        health = argos_client.health_check()
 
-        test_event = argus_client.ingest(
+        test_event = argos_client.ingest(
             payload={"event_type": "health_check", "status": "success"},
             metadata={"source": "test-app"},
         )
 
-        decision = argus_client.get_decision(test_event.id)
+        decision = argos_client.get_decision(test_event.id)
 
         return JSONResponse(
             {
@@ -238,7 +238,7 @@ if __name__ == "__main__":
     print("Endpoints:")
     print("  GET  /                 - Root")
     print("  GET  /health           - Health check")
-    print("  GET  /argus-status     - Jidar connection status")
+    print("  GET  /argos-status     - Jidar connection status")
     print("  GET  /api/users        - List users")
     print("  GET  /api/users/:id    - Get user")
     print("  POST /api/users        - Create user")

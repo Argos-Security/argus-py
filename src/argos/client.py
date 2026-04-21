@@ -1,4 +1,4 @@
-"""Jidar Security SDK - Core Client"""
+"""argos Security SDK - Core Client"""
 
 import asyncio
 import json
@@ -18,12 +18,12 @@ from urllib.request import Request, urlopen
 from urllib.parse import urljoin
 
 from .errors import (
-    ArgusError,
-    ArgusAPIError,
-    ArgusAuthenticationError,
-    ArgusRateLimitError,
-    ArgusTimeoutError,
-    ArgusCircuitOpenError,
+    argosError,
+    argosAPIError,
+    argosAuthenticationError,
+    argosRateLimitError,
+    argosTimeoutError,
+    argosCircuitOpenError,
 )
 from .models import Decision, Event, BlockStatus, BlocklistEntry
 
@@ -39,11 +39,11 @@ class RetryStrategy(str, Enum):
 
 
 @dataclass
-class ArgusConfig:
-    """Configuration for the Jidar client."""
+class argosConfig:
+    """Configuration for the argos client."""
 
     api_key: str
-    base_url: str = "http://localhost:7656"
+    base_url: str = "https://argos-api.tachynoix.net"
     timeout: float = 30.0
     max_retries: int = 3
     retry_strategy: RetryStrategy = RetryStrategy.EXPONENTIAL
@@ -60,9 +60,9 @@ class ArgusConfig:
     trusted_proxies: Optional[list[str]] = None
 
 
-class ArgusClient:
+class argosClient:
     """
-    Main client for interacting with the Jidar security API.
+    Main client for interacting with the argos security API.
 
     Features:
     - Synchronous and asynchronous operations
@@ -71,7 +71,7 @@ class ArgusClient:
     - Request queuing for resilience
 
     Example:
-        client = ArgusClient(
+        client = argosClient(
             api_key="argus_env_...",
             base_url="https://api.argus.io"
         )
@@ -90,11 +90,11 @@ class ArgusClient:
             pass
     """
 
-    def __init__(self, config: JidarConfig | dict | str, **kwargs):
+    def __init__(self, config: argosConfig | dict | str, **kwargs):
         if isinstance(config, str):
             config = {"api_key": config}
         if isinstance(config, dict):
-            config = JidarConfig(**config, **kwargs)
+            config = argosConfig(**config, **kwargs)
 
         self.config = config
 
@@ -112,7 +112,7 @@ class ArgusClient:
         return {
             "Content-Type": "application/json",
             "X-API-Key": self.config.api_key,
-            "User-Agent": "Jidar-Python-SDK/1.0.0",
+            "User-Agent": "argos-Python-SDK/1.0.0",
         }
 
     def _is_circuit_open(self) -> bool:
@@ -169,9 +169,9 @@ class ArgusClient:
     ) -> dict:
         """Make HTTP request with retry logic and circuit breaker."""
         if self._is_circuit_open():
-            raise JidarCircuitOpenError("Circuit breaker is open. Too many recent failures.")
+            raise argosCircuitOpenError("Circuit breaker is open. Too many recent failures.")
 
-        last_error: Exception = JidarError("Unknown error")
+        last_error: Exception = argosError("Unknown error")
 
         url = urljoin(self.config.base_url, endpoint)
         if params:
@@ -213,7 +213,7 @@ class ArgusClient:
                 self._record_failure()
 
                 if e.code == 401:
-                    raise JidarAuthenticationError(
+                    raise argosAuthenticationError(
                         "Invalid API key",
                         e.code,
                         body,
@@ -224,27 +224,27 @@ class ArgusClient:
                         retry_after = float(e.headers.get("Retry-After", 60))
                     except (ValueError, TypeError):
                         pass
-                    raise JidarRateLimitError(
+                    raise argosRateLimitError(
                         "Rate limit exceeded",
                         e.code,
                         body,
                         retry_after,
                     )
                 elif e.code >= 500:
-                    raise JidarAPIError(
+                    raise argosAPIError(
                         f"Server error: {e.code}",
                         e.code,
                         body,
                     )
                 else:
-                    raise JidarAPIError(
+                    raise argosAPIError(
                         f"API error: {e.code}",
                         e.code,
                         body,
                     )
 
             except URLError as e:
-                last_error = JidarError(f"Connection error: {e.reason}")
+                last_error = argosError(f"Connection error: {e.reason}")
                 if attempt < self.config.max_retries:
                     delay = self._calculate_delay(attempt + 1)
                     logger.warning(f"Connection error, retrying in {delay:.2f}s")
@@ -253,7 +253,7 @@ class ArgusClient:
                     self._record_failure()
 
             except TimeoutError as e:
-                last_error = JidarTimeoutError(f"Request timeout: {e}")
+                last_error = argosTimeoutError(f"Request timeout: {e}")
                 if attempt < self.config.max_retries:
                     delay = self._calculate_delay(attempt + 1)
                     logger.warning(f"Request timeout, retrying in {delay:.2f}s")
@@ -262,7 +262,7 @@ class ArgusClient:
                     self._record_failure()
 
             except Exception as e:
-                last_error = JidarError(f"Unexpected error: {e}")
+                last_error = argosError(f"Unexpected error: {e}")
                 self._record_failure()
                 raise
 
@@ -270,7 +270,7 @@ class ArgusClient:
 
     def ingest(self, payload: dict, metadata: Optional[dict] = None) -> Event:
         """
-        Ingest a single event to the Jidar API.
+        Ingest a single event to the argos API.
 
         Args:
             payload: Event data (event_type, user_id, status, etc.)
@@ -304,9 +304,9 @@ class ArgusClient:
             if client_ip and env_id:
                 try:
                     self.block_ip(client_ip, env_id, "auto_blocked: ML verdict")
-                    logger.info(f"[Jidar] Auto-blocked IP {client_ip} after BLOCK verdict")
+                    logger.info(f"[argos] Auto-blocked IP {client_ip} after BLOCK verdict")
                 except Exception as e:
-                    logger.error(f"[Jidar] Auto-block failed for IP {client_ip}: {e}")
+                    logger.error(f"[argos] Auto-block failed for IP {client_ip}: {e}")
 
         return event
 
@@ -413,12 +413,12 @@ class ArgusClient:
             return self.ingest_batch(payloads)
 
     def health_check(self) -> dict:
-        """Check the health of the Jidar API."""
+        """Check the health of the argos API."""
         return self._request("GET", "/health")
 
     def is_blocked(self, ip: str) -> tuple[bool, str]:
         """
-        Check if an IP is blocked in Jidar.
+        Check if an IP is blocked in argos.
 
         Args:
             ip: The IP address to check
@@ -433,7 +433,7 @@ class ArgusClient:
 
     def is_user_blocked(self, user_id: str) -> tuple[bool, str]:
         """
-        Check if a user_id is blocked in Jidar.
+        Check if a user_id is blocked in argos.
 
         Args:
             user_id: The user ID to check
@@ -575,18 +575,18 @@ class ArgusClient:
         self._request("DELETE", f"/api/v1/admin/blocklist/{entry_id}")
 
     async def ahealth_check(self) -> dict:
-        """Check the health of the Jidar API (async)."""
+        """Check the health of the argos API (async)."""
         return self.health_check()
 
     async def ais_blocked(self, ip: str) -> tuple[bool, str]:
         """
-        Check if an IP is blocked in Jidar (async).
+        Check if an IP is blocked in argos (async).
         """
         return self.is_blocked(ip)
 
     async def ais_user_blocked(self, user_id: str) -> tuple[bool, str]:
         """
-        Check if a user_id is blocked in Jidar (async).
+        Check if a user_id is blocked in argos (async).
         """
         return self.is_user_blocked(user_id)
 
@@ -617,7 +617,7 @@ class ArgusClient:
         return self.unblock(entry_id)
 
     async def aingest(self, payload: dict, metadata: Optional[dict] = None) -> Event:
-        """Ingest a single event to the Jidar API (async)."""
+        """Ingest a single event to the argos API (async)."""
         return self.ingest(payload, metadata)
 
     async def aingest_batch(
@@ -642,34 +642,34 @@ class ArgusClient:
         """Close the client and release resources."""
         pass
 
-    def __enter__(self) -> "ArgusClient":
+    def __enter__(self) -> "argosClient":
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         self.close()
 
     def __repr__(self) -> str:
-        return f"ArgusClient(base_url={self.config.base_url}, api_key=***)"
+        return f"argosClient(base_url={self.config.base_url}, api_key=***)"
 
 
 # Convenience function for quick initialization
 def create_client(
     api_key: str,
-    base_url: str = "http://localhost:7656",
+    base_url: str = "https://argos-api.tachynoix.net",
     **kwargs,
-) -> ArgusClient:
+) -> argosClient:
     """
-    Create a ArgusClient with sensible defaults.
+    Create a argosClient with sensible defaults.
 
     Args:
-        api_key: Your Jidar API key (env or environment key)
-        base_url: Base URL of the Jidar API
+        api_key: Your argos API key (env or environment key)
+        base_url: Base URL of the argos API
         **kwargs: Additional configuration options
 
     Returns:
-        ArgusClient: Configured client instance
+        argosClient: Configured client instance
     """
-    return ArgusClient(
+    return argosClient(
         {
             "api_key": api_key,
             "base_url": base_url,

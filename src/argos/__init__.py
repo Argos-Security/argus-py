@@ -1,7 +1,7 @@
 """
-Argus Security SDK
+argos Security SDK
 
-A production-grade SDK for integrating Argus security services into your application.
+A production-grade SDK for integrating argos security services into your application.
 
 Features:
 - Production Ready: Circuit breaker, retry with exponential backoff
@@ -10,12 +10,12 @@ Features:
 - Offline Resilience: Local event queue for high-throughput scenarios
 
 Example:
-    from argus import create_client
+    from argos import create_client
 
     # Initialize client
     client = create_client(
         api_key="argus_env_...",
-        base_url="https://api.argus.io"
+        base_url="https://argos-api.tachynoix.net"
     )
 
     # Manual integration
@@ -31,14 +31,14 @@ Example:
         pass
 """
 
-from .client import ArgusClient, ArgusConfig, create_client
+from .client import argosClient, argosConfig, create_client
 from .errors import (
-    ArgusError,
-    ArgusAPIError,
-    ArgusAuthenticationError,
-    ArgusRateLimitError,
-    ArgusTimeoutError,
-    ArgusCircuitOpenError,
+    argosError,
+    argosAPIError,
+    argosAuthenticationError,
+    argosRateLimitError,
+    argosTimeoutError,
+    argosCircuitOpenError,
 )
 from .models import Decision, Event, Investigation, Session
 
@@ -46,16 +46,16 @@ __version__ = "1.0.0"
 
 __all__ = [
     # Client
-    "ArgusClient",
-    "ArgusConfig",
+    "argosClient",
+    "argosConfig",
     "create_client",
     # Errors
-    "ArgusError",
-    "ArgusAPIError",
-    "ArgusAuthenticationError",
-    "ArgusRateLimitError",
-    "ArgusTimeoutError",
-    "ArgusCircuitOpenError",
+    "argosError",
+    "argosAPIError",
+    "argosAuthenticationError",
+    "argosRateLimitError",
+    "argosTimeoutError",
+    "argosCircuitOpenError",
     # Models
     "Decision",
     "Event",
@@ -66,10 +66,10 @@ __all__ = [
 
 def create_middleware(client, mode="async", **kwargs):
     """
-    Create a Argus middleware function.
+    Create a argos middleware function.
 
     Args:
-        client: ArgusClient instance
+        client: argosClient instance
         mode: "sync" (wait for decision) or "async" (queue and continue)
         **kwargs: Additional options
 
