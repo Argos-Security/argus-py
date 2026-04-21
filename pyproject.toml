@@ -3,8 +3,8 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "argos"
-version = "1.0.0"
+name = "argos-sdk"
+version = "1.0.1"
 description = "argos Security SDK for Python"
 readme = "README.md"
 requires-python = ">=3.9"
