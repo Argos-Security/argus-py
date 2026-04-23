@@ -32,6 +32,17 @@ class FlaskMiddleware:
             "query": request.query_string.decode() if request.query_string else "",
         }
 
+        if request.method in ("POST", "PUT", "PATCH"):
+            if request.data:
+                data["body"] = request.data.decode("utf-8", errors="replace")
+            elif request.form:
+                form_data = {}
+                for k, v in request.form.items():
+                    form_data[k] = v
+                data["form"] = form_data
+            elif request.json:
+                data["json"] = request.json
+
         if self.config.include_headers:
             data["headers"] = dict(request.headers)
 
@@ -78,8 +89,15 @@ class FlaskMiddleware:
             "status": "success",
         }
 
+        if data.get("body"):
+            payload["body"] = data["body"]
+        elif data.get("form"):
+            payload["form"] = data["form"]
+        elif data.get("json"):
+            payload["json"] = data["json"]
+
         if self.config.include_headers and data.get("headers"):
-            payload["headers"] = data.get("headers")
+            payload["headers"] = data["headers"]
 
         return payload
 

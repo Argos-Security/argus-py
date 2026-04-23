@@ -1,15 +1,26 @@
 """argos SDK - Middleware"""
 
 from .base import BaseMiddleware, MiddlewareConfig, create_middleware
-from .fastapi import FastAPIMiddleware
-from .flask import FlaskMiddleware
-from .starlette import StarletteMiddleware
+
+
+def __getattr__(name):
+    if name == "FlaskMiddleware":
+        from .flask import FlaskMiddleware
+        return FlaskMiddleware
+    elif name == "FastAPIMiddleware":
+        from .fastapi import FastAPIMiddleware
+        return FastAPIMiddleware
+    elif name == "StarletteMiddleware":
+        from .starlette import StarletteMiddleware
+        return StarletteMiddleware
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "BaseMiddleware",
     "MiddlewareConfig", 
     "create_middleware",
-    "FastAPIMiddleware",
     "FlaskMiddleware",
+    "FastAPIMiddleware",
     "StarletteMiddleware",
 ]

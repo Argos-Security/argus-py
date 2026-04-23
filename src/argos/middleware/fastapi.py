@@ -20,13 +20,27 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
         self.client = client
         self.config = config or MiddlewareConfig()
 
-    def get_request_data(self, request: Request) -> dict:
+    async def get_request_body(self, request: Request) -> dict:
+        """Extract request body asynchronously."""
+        try:
+            body = await request.body()
+            if body:
+                return {"body": body.decode("utf-8", errors="replace")}
+        except Exception:
+            pass
+        return {}
+
+    async def get_request_data(self, request: Request) -> dict:
         """Extract data from FastAPI request."""
         data = {
             "method": request.method,
             "path": request.url.path,
             "query": str(request.url.query),
         }
+
+        if request.method in ("POST", "PUT", "PATCH"):
+            body_data = await self.get_request_body(request)
+            data.update(body_data)
 
         if self.config.include_headers:
             headers_dict = {}
@@ -72,12 +86,12 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
                 return True
         return False
 
-    def build_payload(self, request: Request) -> dict:
+    async def build_payload(self, request: Request) -> dict:
         """Build the event payload from request."""
         if self.config.custom_payload_builder:
             return self.config.custom_payload_builder(request)
 
-        data = self.get_request_data(request)
+        data = await self.get_request_data(request)
 
         payload = {
             "event_type": data.get("method", "request").lower(),
@@ -89,8 +103,11 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
             "status": "success",
         }
 
+        if data.get("body"):
+            payload["body"] = data["body"]
+
         if self.config.include_headers and data.get("headers"):
-            payload["headers"] = data.get("headers")
+            payload["headers"] = data["headers"]
 
         return payload
 
@@ -98,7 +115,7 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
         """Process request synchronously - wait for decision."""
         from ..models import Decision
 
-        payload = self.build_payload(request)
+        payload = await self.build_payload(request)
         user_id = self.get_user_id(request)
 
         try:
@@ -135,7 +152,7 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
         """Process request asynchronously - queue and return pending."""
         from ..models import Decision
 
-        payload = self.build_payload(request)
+        payload = await self.build_payload(request)
         user_id = self.get_user_id(request)
 
         try:
