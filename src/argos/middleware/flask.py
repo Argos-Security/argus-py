@@ -1,19 +1,19 @@
-"""argos SDK - Flask Middleware"""
+"""Argos SDK - Flask Middleware"""
 
 import logging
 from typing import Any, Optional
 
 from .base import MiddlewareConfig
-from ..client import argosClient
+from ..client import ArgosClient
 from ..models import Decision
 
-logger = logging.getLogger("argus.middleware.flask")
+logger = logging.getLogger("argos.middleware.flask")
 
 
 class FlaskMiddleware:
-    """Flask middleware for argos security."""
+    """Flask middleware for Argos security."""
 
-    def __init__(self, app: Any, client: argosClient, config: Optional[MiddlewareConfig] = None):
+    def __init__(self, app: Any, client: ArgosClient, config: Optional[MiddlewareConfig] = None):
         self.app = app
         self.client = client
         self.config = config or MiddlewareConfig()
@@ -120,12 +120,12 @@ class FlaskMiddleware:
             try:
                 blocked, reason = self.client.is_blocked(client_ip)
                 if blocked:
-                    response = {"error": "blocked", "reason": "IP blocked by argos: " + reason}
+                    response = {"error": "blocked", "reason": "IP blocked by Argos: " + reason}
                     from flask import make_response
 
                     resp = make_response(response, 403)
-                    resp.headers["X-argos-Verdict"] = "block"
-                    resp.headers["X-argos-Reason"] = "ip_blocked:" + reason
+                    resp.headers["X-Argos-Verdict"] = "block"
+                    resp.headers["X-Argos-Reason"] = "ip_blocked:" + reason
                     return resp
             except Exception as e:
                 logger.error(f"Error checking blocklist: {e}")
@@ -139,7 +139,7 @@ class FlaskMiddleware:
                 )
                 signal = event.signal or "allow"
                 decision = Decision(verdict=signal, reason="ingest_response")
-                g.argus_decision = decision
+                g.argos_decision = decision
 
                 if decision.verdict.lower() == "block":
                     return {"error": "blocked", "reason": decision.reason}, 403
@@ -158,15 +158,15 @@ class FlaskMiddleware:
         return None
 
     def _after_request(self, response):
-        """Add argos headers to response."""
+        """Add Argos headers to response."""
         from flask import g
 
-        if hasattr(g, "argus_decision"):
-            decision = g.argus_decision
-            response.headers["X-argos-Verdict"] = decision.verdict
-            response.headers["X-argos-Reason"] = decision.reason
+        if hasattr(g, "argos_decision"):
+            decision = g.argos_decision
+            response.headers["X-Argos-Verdict"] = decision.verdict
+            response.headers["X-Argos-Reason"] = decision.reason
         else:
-            response.headers["X-argos-Verdict"] = "allow"
-            response.headers["X-argos-Reason"] = "async_pending"
+            response.headers["X-Argos-Verdict"] = "allow"
+            response.headers["X-Argos-Reason"] = "async_pending"
 
         return response

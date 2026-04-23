@@ -1,15 +1,15 @@
-"""argos SDK - Error Types"""
+"""Argos SDK - Error Types"""
 
 
-class argosError(Exception):
-    """Base exception for all argos errors."""
+class ArgosError(Exception):
+    """Base exception for all Argos errors."""
 
     def __init__(self, message: str):
         self.message = message
         super().__init__(self.message)
 
 
-class argosAPIError(argosError):
+class ArgosAPIError(ArgosError):
     """Exception for API errors (non-2xx responses)."""
 
     def __init__(self, message: str, status_code: int, response: str):
@@ -19,13 +19,13 @@ class argosAPIError(argosError):
         super().__init__(self.message)
 
 
-class argosAuthenticationError(argosAPIError):
+class ArgosAuthenticationError(ArgosAPIError):
     """Exception for authentication errors (401)."""
 
     pass
 
 
-class argosRateLimitError(argosAPIError):
+class ArgosRateLimitError(ArgosAPIError):
     """Exception for rate limit errors (429)."""
 
     def __init__(self, message: str, status_code: int, response: str, retry_after: float):
@@ -33,25 +33,36 @@ class argosRateLimitError(argosAPIError):
         self.retry_after = retry_after
 
 
-class argosTimeoutError(argosError):
+class ArgosTimeoutError(ArgosError):
     """Exception for timeout errors."""
 
     pass
 
 
-class argosCircuitOpenError(argosError):
+class ArgosCircuitOpenError(ArgosError):
     """Exception when circuit breaker is open."""
 
     pass
 
 
-class argosValidationError(argosError):
+class ArgosValidationError(ArgosError):
     """Exception for validation errors."""
 
     pass
 
 
-class argosQueueFullError(argosError):
+class ArgosQueueFullError(ArgosError):
     """Exception when event queue is full."""
 
     pass
+
+
+# Backwards compatibility aliases
+argosError = ArgosError
+argosAPIError = ArgosAPIError
+argosAuthenticationError = ArgosAuthenticationError
+argosRateLimitError = ArgosRateLimitError
+argosTimeoutError = ArgosTimeoutError
+argosCircuitOpenError = ArgosCircuitOpenError
+argosValidationError = ArgosValidationError
+argosQueueFullError = ArgosQueueFullError

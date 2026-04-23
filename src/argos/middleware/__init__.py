@@ -1,4 +1,4 @@
-"""argos SDK - Middleware"""
+"""Argos SDK - Middleware"""
 
 from .base import BaseMiddleware, MiddlewareConfig, create_middleware
 
@@ -13,6 +13,9 @@ def __getattr__(name):
     elif name == "StarletteMiddleware":
         from .starlette import StarletteMiddleware
         return StarletteMiddleware
+    elif name == "DjangoMiddleware":
+        from .django import DjangoMiddleware
+        return DjangoMiddleware
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -23,4 +26,5 @@ __all__ = [
     "FlaskMiddleware",
     "FastAPIMiddleware",
     "StarletteMiddleware",
+    "DjangoMiddleware",
 ]

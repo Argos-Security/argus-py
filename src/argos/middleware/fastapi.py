@@ -1,4 +1,4 @@
-"""argos SDK - FastAPI Middleware"""
+"""Argos SDK - FastAPI Middleware"""
 
 import logging
 from typing import Any, Optional
@@ -7,15 +7,15 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .base import MiddlewareConfig
-from ..client import argosClient
+from ..client import ArgosClient
 
-logger = logging.getLogger("argus.middleware.fastapi")
+logger = logging.getLogger("argos.middleware.fastapi")
 
 
 class FastAPIMiddleware(BaseHTTPMiddleware):
-    """FastAPI middleware for argos security."""
+    """FastAPI middleware for Argos security."""
 
-    def __init__(self, app: Any, client: argosClient, config: Optional[MiddlewareConfig] = None):
+    def __init__(self, app: Any, client: ArgosClient, config: Optional[MiddlewareConfig] = None):
         super().__init__(app)
         self.client = client
         self.config = config or MiddlewareConfig()
@@ -192,17 +192,17 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
             return False, ""
 
     async def dispatch(self, request: Request, call_next):
-        """Process the request through argos."""
+        """Process the request through Argos."""
         if self.should_skip(request.url.path):
             return await call_next(request)
 
         blocked, reason = await self.check_blocklist(request)
         if blocked:
             return Response(
-                content='{"error": "blocked", "reason": "IP blocked by argos: ' + reason + '"}',
+                content='{"error": "blocked", "reason": "IP blocked by Argos: ' + reason + '"}',
                 status_code=403,
                 media_type="application/json",
-                headers={"X-argos-Verdict": "block", "X-argos-Reason": "ip_blocked:" + reason},
+                headers={"X-Argos-Verdict": "block", "X-Argos-Reason": "ip_blocked:" + reason},
             )
 
         decision = await self.process(request)
@@ -215,7 +215,7 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
             )
 
         response = await call_next(request)
-        response.headers["X-argos-Verdict"] = decision.verdict
-        response.headers["X-argos-Reason"] = decision.reason
+        response.headers["X-Argos-Verdict"] = decision.verdict
+        response.headers["X-Argos-Reason"] = decision.reason
 
         return response

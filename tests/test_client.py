@@ -1,31 +1,31 @@
-"""Tests for argos Python SDK"""
+"""Tests for Argos Python SDK"""
 
 import pytest
 from unittest.mock import Mock, patch, MagicMock
 import httpx
 
-from argus import create_client, argosClient, argosConfig, Decision, Event
-from argus.errors import (
-    argosError,
-    argosAuthenticationError,
-    argosRateLimitError,
-    argosTimeoutError,
-    argosCircuitOpenError,
+from argos import create_client, ArgosClient, ArgosConfig, Decision, Event
+from argos.errors import (
+    ArgosError,
+    ArgosAuthenticationError,
+    ArgosRateLimitError,
+    ArgosTimeoutError,
+    ArgosCircuitOpenError,
 )
 
 
-class TestargosConfig:
-    """Test argosConfig."""
+class TestArgosConfig:
+    """Test ArgosConfig."""
     
     def test_config_from_string(self):
         """Test creating config from API key string."""
-        config = argosConfig(api_key="test_key")
+        config = ArgosConfig(api_key="test_key")
         assert config.api_key == "test_key"
-        assert config.base_url == "http://argos-api.tachynoix.net"
+        assert config.base_url == "https://argos-api.tachynoix.net"
     
     def test_config_from_dict(self):
         """Test creating config from dict."""
-        config = argosConfig({"api_key": "test_key", "base_url": "http://custom"})
+        config = ArgosConfig({"api_key": "test_key", "base_url": "http://custom"})
         assert config.api_key == "test_key"
         assert config.base_url == "http://custom"
 
@@ -75,7 +75,7 @@ class TestCreateClient:
         """Test create_client with defaults."""
         client = create_client(api_key="test_key")
         assert client.config.api_key == "test_key"
-        assert client.config.base_url == "http://argos-api.tachynoix.net"
+        assert client.config.base_url == "https://argos-api.tachynoix.net"
     
     def test_create_client_custom(self):
         """Test create_client with custom params."""

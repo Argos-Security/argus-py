@@ -1,4 +1,4 @@
-"""argos Security SDK - Core Client"""
+"""Argos Security SDK - Core Client"""
 
 import asyncio
 import json
@@ -18,16 +18,16 @@ from urllib.request import Request, urlopen
 from urllib.parse import urljoin
 
 from .errors import (
-    argosError,
-    argosAPIError,
-    argosAuthenticationError,
-    argosRateLimitError,
-    argosTimeoutError,
-    argosCircuitOpenError,
+    ArgosError,
+    ArgosAPIError,
+    ArgosAuthenticationError,
+    ArgosRateLimitError,
+    ArgosTimeoutError,
+    ArgosCircuitOpenError,
 )
 from .models import Decision, Event, BlockStatus, BlocklistEntry
 
-logger = logging.getLogger("argus")
+logger = logging.getLogger("argos")
 
 
 class RetryStrategy(str, Enum):
@@ -39,8 +39,8 @@ class RetryStrategy(str, Enum):
 
 
 @dataclass
-class argosConfig:
-    """Configuration for the argos client."""
+class ArgosConfig:
+    """Configuration for the Argos client."""
 
     api_key: str
     base_url: str = "https://argos-api.tachynoix.net"
@@ -60,9 +60,9 @@ class argosConfig:
     trusted_proxies: Optional[list[str]] = None
 
 
-class argosClient:
+class ArgosClient:
     """
-    Main client for interacting with the argos security API.
+    Main client for interacting with the Argos security API.
 
     Features:
     - Synchronous and asynchronous operations
@@ -71,9 +71,9 @@ class argosClient:
     - Request queuing for resilience
 
     Example:
-        client = argosClient(
+        client = ArgosClient(
             api_key="argus_env_...",
-            base_url="https://api.argus.io"
+            base_url="https://api.argos.io"
         )
 
         # Ingest event
@@ -90,11 +90,11 @@ class argosClient:
             pass
     """
 
-    def __init__(self, config: argosConfig | dict | str, **kwargs):
+    def __init__(self, config: ArgosConfig | dict | str, **kwargs):
         if isinstance(config, str):
             config = {"api_key": config}
         if isinstance(config, dict):
-            config = argosConfig(**config, **kwargs)
+            config = ArgosConfig(**config, **kwargs)
 
         self.config = config
 
@@ -112,7 +112,7 @@ class argosClient:
         return {
             "Content-Type": "application/json",
             "X-API-Key": self.config.api_key,
-            "User-Agent": "argos-Python-SDK/1.0.0",
+            "User-Agent": "Argos-Python-SDK/1.0.0",
         }
 
     def _is_circuit_open(self) -> bool:
@@ -169,9 +169,9 @@ class argosClient:
     ) -> dict:
         """Make HTTP request with retry logic and circuit breaker."""
         if self._is_circuit_open():
-            raise argosCircuitOpenError("Circuit breaker is open. Too many recent failures.")
+            raise ArgosCircuitOpenError("Circuit breaker is open. Too many recent failures.")
 
-        last_error: Exception = argosError("Unknown error")
+        last_error: Exception = ArgosError("Unknown error")
 
         url = urljoin(self.config.base_url, endpoint)
         if params:
@@ -213,7 +213,7 @@ class argosClient:
                 self._record_failure()
 
                 if e.code == 401:
-                    raise argosAuthenticationError(
+                    raise ArgosAuthenticationError(
                         "Invalid API key",
                         e.code,
                         body,
@@ -224,27 +224,27 @@ class argosClient:
                         retry_after = float(e.headers.get("Retry-After", 60))
                     except (ValueError, TypeError):
                         pass
-                    raise argosRateLimitError(
+                    raise ArgosRateLimitError(
                         "Rate limit exceeded",
                         e.code,
                         body,
                         retry_after,
                     )
                 elif e.code >= 500:
-                    raise argosAPIError(
+                    raise ArgosAPIError(
                         f"Server error: {e.code}",
                         e.code,
                         body,
                     )
                 else:
-                    raise argosAPIError(
+                    raise ArgosAPIError(
                         f"API error: {e.code}",
                         e.code,
                         body,
                     )
 
             except URLError as e:
-                last_error = argosError(f"Connection error: {e.reason}")
+                last_error = ArgosError(f"Connection error: {e.reason}")
                 if attempt < self.config.max_retries:
                     delay = self._calculate_delay(attempt + 1)
                     logger.warning(f"Connection error, retrying in {delay:.2f}s")
@@ -253,7 +253,7 @@ class argosClient:
                     self._record_failure()
 
             except TimeoutError as e:
-                last_error = argosTimeoutError(f"Request timeout: {e}")
+                last_error = ArgosTimeoutError(f"Request timeout: {e}")
                 if attempt < self.config.max_retries:
                     delay = self._calculate_delay(attempt + 1)
                     logger.warning(f"Request timeout, retrying in {delay:.2f}s")
@@ -262,7 +262,7 @@ class argosClient:
                     self._record_failure()
 
             except Exception as e:
-                last_error = argosError(f"Unexpected error: {e}")
+                last_error = ArgosError(f"Unexpected error: {e}")
                 self._record_failure()
                 raise
 
@@ -270,7 +270,7 @@ class argosClient:
 
     def ingest(self, payload: dict, metadata: Optional[dict] = None) -> Event:
         """
-        Ingest a single event to the argos API.
+        Ingest a single event to the Argos API.
 
         Args:
             payload: Event data (event_type, user_id, status, etc.)
@@ -290,8 +290,8 @@ class argosClient:
 
         # Build event with signal/verdict from response
         event = Event(
-            ID=response.get("event_id"),
             id=response.get("event_id"),
+            event_id=response.get("event_id"),
             signal=response.get("verdict"),
             anomaly_score=response.get("anomaly_score", 0),
             payload=payload,
@@ -304,9 +304,9 @@ class argosClient:
             if client_ip and env_id:
                 try:
                     self.block_ip(client_ip, env_id, "auto_blocked: ML verdict")
-                    logger.info(f"[argos] Auto-blocked IP {client_ip} after BLOCK verdict")
+                    logger.info(f"[Argos] Auto-blocked IP {client_ip} after BLOCK verdict")
                 except Exception as e:
-                    logger.error(f"[argos] Auto-block failed for IP {client_ip}: {e}")
+                    logger.error(f"[Argos] Auto-block failed for IP {client_ip}: {e}")
 
         return event
 
@@ -413,12 +413,12 @@ class argosClient:
             return self.ingest_batch(payloads)
 
     def health_check(self) -> dict:
-        """Check the health of the argos API."""
+        """Check the health of the Argos API."""
         return self._request("GET", "/health")
 
     def is_blocked(self, ip: str) -> tuple[bool, str]:
         """
-        Check if an IP is blocked in argos.
+        Check if an IP is blocked in Argos.
 
         Args:
             ip: The IP address to check
@@ -433,7 +433,7 @@ class argosClient:
 
     def is_user_blocked(self, user_id: str) -> tuple[bool, str]:
         """
-        Check if a user_id is blocked in argos.
+        Check if a user_id is blocked in Argos.
 
         Args:
             user_id: The user ID to check
@@ -575,18 +575,18 @@ class argosClient:
         self._request("DELETE", f"/api/v1/admin/blocklist/{entry_id}")
 
     async def ahealth_check(self) -> dict:
-        """Check the health of the argos API (async)."""
+        """Check the health of the Argos API (async)."""
         return self.health_check()
 
     async def ais_blocked(self, ip: str) -> tuple[bool, str]:
         """
-        Check if an IP is blocked in argos (async).
+        Check if an IP is blocked in Argos (async).
         """
         return self.is_blocked(ip)
 
     async def ais_user_blocked(self, user_id: str) -> tuple[bool, str]:
         """
-        Check if a user_id is blocked in argos (async).
+        Check if a user_id is blocked in Argos (async).
         """
         return self.is_user_blocked(user_id)
 
@@ -617,7 +617,7 @@ class argosClient:
         return self.unblock(entry_id)
 
     async def aingest(self, payload: dict, metadata: Optional[dict] = None) -> Event:
-        """Ingest a single event to the argos API (async)."""
+        """Ingest a single event to the Argos API (async)."""
         return self.ingest(payload, metadata)
 
     async def aingest_batch(
@@ -642,14 +642,14 @@ class argosClient:
         """Close the client and release resources."""
         pass
 
-    def __enter__(self) -> "argosClient":
+    def __enter__(self) -> "ArgosClient":
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         self.close()
 
     def __repr__(self) -> str:
-        return f"argosClient(base_url={self.config.base_url}, api_key=***)"
+        return f"ArgosClient(base_url={self.config.base_url}, api_key=***)"
 
 
 # Convenience function for quick initialization
@@ -657,19 +657,19 @@ def create_client(
     api_key: str,
     base_url: str = "https://argos-api.tachynoix.net",
     **kwargs,
-) -> argosClient:
+) -> ArgosClient:
     """
-    Create a argosClient with sensible defaults.
+    Create an ArgosClient with sensible defaults.
 
     Args:
-        api_key: Your argos API key (env or environment key)
-        base_url: Base URL of the argos API
+        api_key: Your Argos API key (env or environment key)
+        base_url: Base URL of the Argos API
         **kwargs: Additional configuration options
 
     Returns:
-        argosClient: Configured client instance
+        ArgosClient: Configured client instance
     """
-    return argosClient(
+    return ArgosClient(
         {
             "api_key": api_key,
             "base_url": base_url,

@@ -1,7 +1,7 @@
 """
-argos Security SDK
+Argos Security SDK
 
-A production-grade SDK for integrating argos security services into your application.
+A production-grade SDK for integrating Argos security services into your application.
 
 Features:
 - Production Ready: Circuit breaker, retry with exponential backoff
@@ -14,8 +14,8 @@ Example:
 
     # Initialize client
     client = create_client(
-        api_key="argus_env_...",
-        base_url="https://argos-api.tachynoix.net"
+        api_key="your-api-key",
+        base_url="https://api.your-argos-deployment.com"
     )
 
     # Manual integration
@@ -31,14 +31,14 @@ Example:
         pass
 """
 
-from .client import argosClient, argosConfig, create_client
+from .client import ArgosClient, ArgosConfig, create_client
 from .errors import (
-    argosError,
-    argosAPIError,
-    argosAuthenticationError,
-    argosRateLimitError,
-    argosTimeoutError,
-    argosCircuitOpenError,
+    ArgosError,
+    ArgosAPIError,
+    ArgosAuthenticationError,
+    ArgosRateLimitError,
+    ArgosTimeoutError,
+    ArgosCircuitOpenError,
 )
 from .models import Decision, Event, Investigation, Session
 
@@ -46,16 +46,16 @@ __version__ = "1.0.0"
 
 __all__ = [
     # Client
-    "argosClient",
-    "argosConfig",
+    "ArgosClient",
+    "ArgosConfig",
     "create_client",
     # Errors
-    "argosError",
-    "argosAPIError",
-    "argosAuthenticationError",
-    "argosRateLimitError",
-    "argosTimeoutError",
-    "argosCircuitOpenError",
+    "ArgosError",
+    "ArgosAPIError",
+    "ArgosAuthenticationError",
+    "ArgosRateLimitError",
+    "ArgosTimeoutError",
+    "ArgosCircuitOpenError",
     # Models
     "Decision",
     "Event",
@@ -66,10 +66,10 @@ __all__ = [
 
 def create_middleware(client, mode="async", **kwargs):
     """
-    Create a argos middleware function.
+    Create an Argos middleware function.
 
     Args:
-        client: argosClient instance
+        client: ArgosClient instance
         mode: "sync" (wait for decision) or "async" (queue and continue)
         **kwargs: Additional options
 
@@ -103,30 +103,23 @@ def create_middleware(client, mode="async", **kwargs):
     )
 
 
-# Lazy import middleware classes
-def __getattr__(name):
-    if name == "FastAPIMiddleware":
-        from .middleware.fastapi import FastAPIMiddleware
+# Backwards compatibility aliases
+ArgosClient = ArgosClient
+ArgosConfig = ArgosConfig
+create_client = create_client
+ArgosError = ArgosError
+ArgosAPIError = ArgosAPIError
+ArgosAuthenticationError = ArgosAuthenticationError
+ArgosRateLimitError = ArgosRateLimitError
+ArgosTimeoutError = ArgosTimeoutError
+ArgosCircuitOpenError = ArgosCircuitOpenError
 
-        return FastAPIMiddleware
-    elif name == "FlaskMiddleware":
-        from .middleware.flask import FlaskMiddleware
-
-        return FlaskMiddleware
-    elif name == "StarletteMiddleware":
-        from .middleware.starlette import StarletteMiddleware
-
-        return StarletteMiddleware
-    elif name == "DjangoMiddleware":
-        from .middleware.django import DjangoMiddleware
-
-        return DjangoMiddleware
-    elif name == "MiddlewareConfig":
-        from .middleware.base import MiddlewareConfig
-
-        return MiddlewareConfig
-    elif name == "BaseMiddleware":
-        from .middleware.base import BaseMiddleware
-
-        return BaseMiddleware
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+# Legacy aliases (deprecated, use Argos* names)
+argosClient = ArgosClient
+argosConfig = ArgosConfig
+argosError = ArgosError
+argosAPIError = ArgosAPIError
+argosAuthenticationError = ArgosAuthenticationError
+argosRateLimitError = ArgosRateLimitError
+argosTimeoutError = ArgosTimeoutError
+argosCircuitOpenError = ArgosCircuitOpenError

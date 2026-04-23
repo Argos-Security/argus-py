@@ -1,19 +1,19 @@
-"""argos SDK - Base Middleware"""
+"""Argos SDK - Base Middleware"""
 
 import asyncio
 import logging
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Optional
 
-from ..client import argosClient
-from ..errors import argosError
+from ..client import ArgosClient
+from ..errors import ArgosError
 from ..models import Decision
 
-logger = logging.getLogger("argus.middleware")
+logger = logging.getLogger("argos.middleware")
 
 
 class MiddlewareConfig:
-    """Configuration for argos middleware."""
+    """Configuration for Argos middleware."""
 
     def __init__(
         self,
@@ -33,9 +33,9 @@ class MiddlewareConfig:
 
 
 class BaseMiddleware(ABC):
-    """Base class for argos middleware."""
+    """Base class for Argos middleware."""
 
-    def __init__(self, client: argosClient, config: Optional[MiddlewareConfig] = None):
+    def __init__(self, client: ArgosClient, config: Optional[MiddlewareConfig] = None):
         self.client = client
         self.config = config or MiddlewareConfig()
         self._queue_task: Optional[asyncio.Task] = None
@@ -98,7 +98,7 @@ class BaseMiddleware(ABC):
             # Use signal from ingest response directly
             signal = event.signal or "allow"
             return Decision(verdict=signal, reason="ingest_response")
-        except argosError as e:
+        except ArgosError as e:
             logger.error(f"Error processing request: {e}")
             return Decision(verdict="allow", reason="error_allow")
 
@@ -144,8 +144,8 @@ class BaseMiddleware(ABC):
             return False, ""
 
 
-def create_middleware(client: argosClient, mode: str = "async", **kwargs):
-    """Create a argos middleware function."""
+def create_middleware(client: ArgosClient, mode: str = "async", **kwargs):
+    """Create an Argos middleware function."""
     try:
         from .fastapi import FastAPIMiddleware
 
@@ -168,5 +168,5 @@ def create_middleware(client: argosClient, mode: str = "async", **kwargs):
         pass
 
     raise ImportError(
-        "No compatible framework detected. Install with: pip install argus[fastapi] or argus[flask]"
+        "No compatible framework detected. Install with: pip install argos[fastapi] or argos[flask]"
     )

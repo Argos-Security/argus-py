@@ -1,29 +1,29 @@
-"""argos SDK - Django Middleware"""
+"""Argos SDK - Django Middleware"""
 
 import logging
 from typing import Any, Optional
 
 from .base import MiddlewareConfig
-from ..client import argosClient
+from ..client import ArgosClient
 from ..models import Decision
 
-logger = logging.getLogger("argus.middleware.django")
+logger = logging.getLogger("argos.middleware.django")
 
 
 class DjangoMiddleware:
     """
-    Django middleware for argos security.
+    Django middleware for Argos security.
 
     Usage in settings.py:
         MIDDLEWARE = [
             ...
-            'argus.middleware.django.argosMiddleware',
+            'argos.middleware.django.DjangoMiddleware',
             ...
         ]
 
     And add to settings:
-        JIDAR_API_KEY = 'your-api-key'
-        JIDAR_BASE_URL = 'http://argos-api.tachynoix.net'
+        ARGOS_API_KEY = 'your-api-key'
+        ARGOS_BASE_URL = 'https://api.your-argos-deployment.com'
     """
 
     def __init__(self, get_response):
@@ -37,13 +37,13 @@ class DjangoMiddleware:
         if self._client is None:
             from django.conf import settings
 
-            api_key = getattr(settings, "JIDAR_API_KEY", None)
+            api_key = getattr(settings, "ARGOS_API_KEY", None)
             if not api_key:
-                raise ValueError("JIDAR_API_KEY not configured in Django settings")
+                raise ValueError("ARGOS_API_KEY not configured in Django settings")
 
             from ..client import create_client
 
-            base_url = getattr(settings, "JIDAR_BASE_URL", "http://argos-api.tachynoix.net")
+            base_url = getattr(settings, "ARGOS_BASE_URL", "https://argos-api.tachynoix.net")
             self._client = create_client(api_key=api_key, base_url=base_url)
         return self._client
 
@@ -53,9 +53,9 @@ class DjangoMiddleware:
             from django.conf import settings
 
             self._config = MiddlewareConfig(
-                mode=getattr(settings, "JIDAR_MODE", "async"),
-                include_headers=getattr(settings, "JIDAR_INCLUDE_HEADERS", True),
-                exclude_paths=getattr(settings, "JIDAR_EXCLUDE_PATHS", ["/health", "/admin"]),
+                mode=getattr(settings, "ARGOS_MODE", "async"),
+                include_headers=getattr(settings, "ARGOS_INCLUDE_HEADERS", True),
+                exclude_paths=getattr(settings, "ARGOS_EXCLUDE_PATHS", ["/health", "/admin"]),
             )
         return self._config
 
@@ -98,13 +98,13 @@ class DjangoMiddleware:
                 logger.error(f"Error queueing event: {e}")
 
         # Add headers to request for views to access
-        request.argus_decision = decision
+        request.argos_decision = decision
 
         response = self.get_response(request)
 
         # Add response headers
-        response["X-argos-Verdict"] = decision.verdict
-        response["X-argos-Reason"] = decision.reason
+        response["X-Argos-Verdict"] = decision.verdict
+        response["X-Argos-Reason"] = decision.reason
 
         return response
 
