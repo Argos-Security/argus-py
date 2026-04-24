@@ -739,4 +739,4 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 - Documentation: https://docs.argos.dev
 - Issues: https://github.com/argosdev/argos-python/issues
-- Email: team@tachynoix.net
+- Email: team@tachyonix.net

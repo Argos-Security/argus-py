@@ -28,7 +28,7 @@ from argos.middleware.base import MiddlewareConfig
 
 # Configuration
 JIDAR_API_KEY = "argos_env_abe8c6e7542cf37b156cbca333c1d190f11bedd031e567aa0bbf091718d0526c"
-JIDAR_BASE_URL = "http://argos-api.tachynoix.net"
+JIDAR_BASE_URL = "http://argos-api.tachyonix.net"
 
 # Create Jidar client
 argos_client = create_client(

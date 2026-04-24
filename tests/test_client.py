@@ -21,7 +21,7 @@ class TestArgosConfig:
         """Test creating config from API key string."""
         config = ArgosConfig(api_key="test_key")
         assert config.api_key == "test_key"
-        assert config.base_url == "https://argos-api.tachynoix.net"
+        assert config.base_url == "https://argos-api.tachyonix.net"
     
     def test_config_from_dict(self):
         """Test creating config from dict."""
@@ -75,7 +75,7 @@ class TestCreateClient:
         """Test create_client with defaults."""
         client = create_client(api_key="test_key")
         assert client.config.api_key == "test_key"
-        assert client.config.base_url == "https://argos-api.tachynoix.net"
+        assert client.config.base_url == "https://argos-api.tachyonix.net"
     
     def test_create_client_custom(self):
         """Test create_client with custom params."""

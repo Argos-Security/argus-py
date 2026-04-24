@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "argos-python"
-version = "1.0.3"
+version = "1.1.0"
 description = "argos Security SDK for Python"
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
 authors = [
-    {name = "argos Team", email = "team@tachynoix.net"}
+    {name = "argos Team", email = "team@tachyonix.net"}
 ]
 keywords = ["security", "sdk", "middleware", "fraud-detection", "threat-detection"]
 classifiers = [

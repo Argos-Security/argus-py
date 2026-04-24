@@ -1,8 +1,6 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
 from flask import Flask, render_template, request, redirect, url_for, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from argos import create_client
@@ -14,15 +12,12 @@ app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///todos.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
 
-#JIDAR_API_KEY = "89f4d2b116960f338cb13a047ca4b428"
-JIDAR_API_KEY = "argus_env_279167afabb2ce2e0c95a441dca8cd9f"
-JIDAR_BASE_URL = "http://localhost:7656"
-
-#JIDAR_BASE_URL = "http://argos-api.tachyonix.net"
+ARGOS_API_KEY = "argus_env_9d04bb8ee8e1837666a83ddf57854f6a"
+ARGOS_URL = "https://argos-api.tachyonix.net"
 
 argos_client = create_client(
-    api_key=JIDAR_API_KEY,
-    base_url=JIDAR_BASE_URL,
+    api_key=ARGOS_API_KEY,
+    base_url=ARGOS_URL,
     auto_block_on_block=True,
     auto_block_ttl=3600.0,
 )

@@ -43,7 +43,7 @@ class DjangoMiddleware:
 
             from ..client import create_client
 
-            base_url = getattr(settings, "ARGOS_BASE_URL", "https://argos-api.tachynoix.net")
+            base_url = getattr(settings, "ARGOS_BASE_URL", "https://argos-api.tachyonix.net")
             self._client = create_client(api_key=api_key, base_url=base_url)
         return self._client
 
