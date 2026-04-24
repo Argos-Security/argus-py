@@ -117,15 +117,19 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
 
         payload = await self.build_payload(request)
         user_id = self.get_user_id(request)
+        client_ip = self.get_client_ip(request)
+        env_id = self.client.get_environment_id()
 
         try:
             event = await self.client.aingest(
                 payload=payload,
                 metadata={
                     "source": "middleware-sync",
-                    "ipAddress": self.get_client_ip(request),
+                    "ipAddress": client_ip,
                     "userAgent": request.headers.get("user-agent", "") or "",
                     "externalID": user_id if user_id else "anonymous",
+                    "client_ip": client_ip,
+                    "env_id": env_id,
                 },
             )
 
@@ -154,15 +158,19 @@ class FastAPIMiddleware(BaseHTTPMiddleware):
 
         payload = await self.build_payload(request)
         user_id = self.get_user_id(request)
+        client_ip = self.get_client_ip(request)
+        env_id = self.client.get_environment_id()
 
         try:
             await self.client.aqueue_event(
                 payload=payload,
                 metadata={
                     "source": "middleware-async",
-                    "ipAddress": self.get_client_ip(request),
+                    "ipAddress": client_ip,
                     "userAgent": request.headers.get("user-agent", "") or "",
                     "externalID": user_id if user_id else "anonymous",
+                    "client_ip": client_ip,
+                    "env_id": env_id,
                 },
             )
         except Exception as e:

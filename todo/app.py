@@ -23,6 +23,8 @@ JIDAR_BASE_URL = "http://localhost:7656"
 argos_client = create_client(
     api_key=JIDAR_API_KEY,
     base_url=JIDAR_BASE_URL,
+    auto_block_on_block=True,
+    auto_block_ttl=3600.0,
 )
 
 FlaskMiddleware(app, argos_client, MiddlewareConfig(

@@ -298,11 +298,23 @@ def protected_route():
 from flask import Flask
 from argos import create_client
 from argos.middleware.flask import FlaskMiddleware
+from argos.middleware.base import MiddlewareConfig
 
 app = Flask(__name__)
-client = create_client(api_key="your-api-key")
 
-FlaskMiddleware(app, client, mode="async")
+# Create client with auto-block enabled (optional)
+client = create_client(
+    api_key="your-api-key",
+    auto_block_on_block=True,  # Auto-block when ML returns BLOCK
+)
+
+# Configure middleware with blocklist checking
+config = MiddlewareConfig(
+    mode="sync",              # 'sync' blocks bad requests, 'async' queues
+    include_headers=True,
+    include_body=True,
+)
+FlaskMiddleware(app, client, config)
 
 @app.route("/protected")
 def protected_route():

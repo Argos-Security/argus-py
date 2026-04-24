@@ -58,6 +58,7 @@ class ArgosConfig:
     auto_block_on_block: bool = False  # Automatically block IP when ingest returns BLOCK verdict
     auto_block_ttl: float = 3600.0  # TTL in seconds for auto-blocked IPs (default 1 hour)
     trusted_proxies: Optional[list[str]] = None
+    environment_id: Optional[str] = None  # Auto-detected from API key
 
 
 class ArgosClient:
@@ -107,6 +108,24 @@ class ArgosClient:
         # Queue for offline resilience
         self._event_queue: list[dict] = []
         self._queue_lock = Lock()
+
+        # Auto-detect environment_id if not provided
+        if not self.config.environment_id:
+            self._detect_environment()
+
+    def _detect_environment(self) -> None:
+        """Auto-detect environment_id from API key."""
+        try:
+            response = self._request("GET", "/api/v1/me")
+            self.config.environment_id = response.get("environment_id", "")
+            if self.config.environment_id:
+                logger.info(f"[Argos] Auto-detected environment_id: {self.config.environment_id}")
+        except Exception as e:
+            logger.warning(f"[Argos] Could not auto-detect environment_id: {e}")
+
+    def get_environment_id(self) -> str:
+        """Get the environment_id for this client."""
+        return self.config.environment_id or ""
 
     def _get_headers(self) -> dict:
         return {
@@ -523,7 +542,9 @@ class ArgosClient:
         if reason:
             data["reason"] = reason
 
+        logger.info(f"[Argos.block_ip] sending data={data}")
         response = self._request("POST", "/api/v1/admin/blocklist", json_data=data)
+        logger.info(f"[Argos.block_ip] response={response}")
         return BlocklistEntry(
             id=response.get("id"),
             type=response.get("type"),

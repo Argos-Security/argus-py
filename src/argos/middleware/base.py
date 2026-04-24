@@ -89,11 +89,17 @@ class BaseMiddleware(ABC):
     async def process_sync(self, request: Any) -> Decision:
         """Process request synchronously - wait for decision."""
         payload = self.build_payload(request)
+        client_ip = self.get_client_ip(request)
+        env_id = self.client.get_environment_id()
 
         try:
             event = await self.client.aingest(
                 payload=payload,
-                metadata={"source": "middleware-sync"},
+                metadata={
+                    "source": "middleware-sync",
+                    "client_ip": client_ip,
+                    "env_id": env_id,
+                },
             )
             # Use signal from ingest response directly
             signal = event.signal or "allow"
@@ -105,11 +111,17 @@ class BaseMiddleware(ABC):
     async def process_async(self, request: Any) -> Decision:
         """Process request asynchronously - queue and return pending."""
         payload = self.build_payload(request)
+        client_ip = self.get_client_ip(request)
+        env_id = self.client.get_environment_id()
 
         try:
             await self.client.aqueue_event(
                 payload=payload,
-                metadata={"source": "middleware-async"},
+                metadata={
+                    "source": "middleware-async",
+                    "client_ip": client_ip,
+                    "env_id": env_id,
+                },
             )
         except Exception as e:
             logger.error(f"Error queueing event: {e}")
@@ -117,7 +129,12 @@ class BaseMiddleware(ABC):
         return Decision(verdict="allow", reason="async_pending")
 
     async def process(self, request: Any) -> Decision:
-        """Process request based on mode."""
+        """Process request based on mode - check blocklist first."""
+        # Check if client IP is blocked before processing
+        blocked, reason = await self.check_blocklist(request)
+        if blocked:
+            return Decision(verdict="block", reason=f"ip_blocked: {reason}")
+
         if self.config.mode == "sync":
             return await self.process_sync(request)
         elif self.config.mode == "async":

@@ -64,6 +64,21 @@ class DjangoMiddleware:
         if self.should_skip(request.path):
             return self.get_response(request)
 
+        # Check if client IP is blocked before processing
+        client_ip = self.get_client_ip(request)
+        if client_ip and client_ip != "unknown":
+            try:
+                blocked, reason = self.client.is_blocked(client_ip)
+                if blocked:
+                    from django.http import JsonResponse
+
+                    return JsonResponse(
+                        {"error": "blocked", "reason": f"IP blocked by Argos: {reason}"},
+                        status=403,
+                    )
+            except Exception as e:
+                logger.error(f"Error checking blocklist: {e}")
+
         # Build payload
         payload = self.build_payload(request)
 
@@ -71,9 +86,15 @@ class DjangoMiddleware:
 
         if self.config.mode == "sync":
             try:
+                client_ip = self.get_client_ip(request)
+                env_id = self.client.get_environment_id()
                 event = self.client.ingest(
                     payload=payload,
-                    metadata={"source": "middleware-django-sync"},
+                    metadata={
+                        "source": "middleware-django-sync",
+                        "client_ip": client_ip,
+                        "env_id": env_id,
+                    },
                 )
                 # Use signal from ingest response directly
                 signal = event.signal or "allow"
@@ -90,9 +111,15 @@ class DjangoMiddleware:
                 logger.error(f"Error processing request: {e}")
         else:
             try:
+                client_ip = self.get_client_ip(request)
+                env_id = self.client.get_environment_id()
                 self.client.queue_event(
                     payload=payload,
-                    metadata={"source": "middleware-django-async"},
+                    metadata={
+                        "source": "middleware-django-async",
+                        "client_ip": client_ip,
+                        "env_id": env_id,
+                    },
                 )
             except Exception as e:
                 logger.error(f"Error queueing event: {e}")

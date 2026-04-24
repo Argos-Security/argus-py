@@ -133,9 +133,15 @@ class FlaskMiddleware:
         if self.config.mode == "sync":
             try:
                 payload = self.build_payload(request)
+                client_ip = self.get_client_ip(request)
+                env_id = self.client.get_environment_id()
                 event = self.client.ingest(
                     payload=payload,
-                    metadata={"source": "middleware-flask-sync"},
+                    metadata={
+                        "source": "middleware-flask-sync",
+                        "client_ip": client_ip,
+                        "env_id": env_id,
+                    },
                 )
                 signal = event.signal or "allow"
                 decision = Decision(verdict=signal, reason="ingest_response")
@@ -148,9 +154,15 @@ class FlaskMiddleware:
         else:
             try:
                 payload = self.build_payload(request)
+                client_ip = self.get_client_ip(request)
+                env_id = self.client.get_environment_id()
                 self.client.queue_event(
                     payload=payload,
-                    metadata={"source": "middleware-flask-async"},
+                    metadata={
+                        "source": "middleware-flask-async",
+                        "client_ip": client_ip,
+                        "env_id": env_id,
+                    },
                 )
             except Exception as e:
                 logger.error(f"Error queueing event: {e}")
