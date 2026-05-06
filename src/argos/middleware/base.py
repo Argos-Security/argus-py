@@ -3,10 +3,10 @@
 import asyncio
 import logging
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 from ..client import ArgosClient
-from ..errors import ArgosError
+from ..utils import ArgosError, EventPayloadBuilder
 from ..models import Decision
 
 logger = logging.getLogger("argos.middleware")
@@ -19,7 +19,7 @@ class MiddlewareConfig:
         self,
         mode: str = "async",
         include_headers: bool = True,
-        include_body: bool = False,
+        include_body: bool = True,
         exclude_paths: Optional[list[str]] = None,
         identity_header: Optional[str] = "X-User-ID",
         custom_payload_builder: Optional[Callable] = None,
@@ -38,8 +38,12 @@ class BaseMiddleware(ABC):
     def __init__(self, client: ArgosClient, config: Optional[MiddlewareConfig] = None):
         self.client = client
         self.config = config or MiddlewareConfig()
-        self._queue_task: Optional[asyncio.Task] = None
-        self._event_buffer: list[dict] = []
+        self._payload_builder = EventPayloadBuilder(
+            include_body=self.config.include_body,
+            include_headers=self.config.include_headers,
+            identity_header=self.config.identity_header or "X-User-ID",
+            custom_builder=self.config.custom_payload_builder,
+        )
 
     @abstractmethod
     def get_request_data(self, request: Any) -> dict:
@@ -63,92 +67,66 @@ class BaseMiddleware(ABC):
                 return True
         return False
 
-    def build_payload(self, request: Any) -> dict:
-        """Build the event payload from request."""
-        if self.config.custom_payload_builder:
-            return self.config.custom_payload_builder(request)
-
+    def build_packet(self, request: Any, source: str) -> dict:
+        """Build the full event packet from request."""
         data = self.get_request_data(request)
-
-        payload = {
-            "event_type": data.get("method", "request").lower(),
-            "path": data.get("path", ""),
-            "user_id": self.get_user_id(request) or data.get("user_id", "anonymous"),
-            "ip_address": self.get_client_ip(request),
-            "status": "success",
-        }
-
-        if self.config.include_headers and data.get("headers"):
-            payload["headers"] = data.get("headers")
-
-        if self.config.include_body and data.get("body"):
-            payload["body"] = data.get("body")
-
-        return payload
-
-    async def process_sync(self, request: Any) -> Decision:
-        """Process request synchronously - wait for decision."""
-        payload = self.build_payload(request)
+        user_id = self.get_user_id(request)
         client_ip = self.get_client_ip(request)
-        env_id = self.client.get_environment_id()
+        
+        return self._payload_builder.build_packet(
+            method=data.get("method", "request"),
+            path=data.get("path", ""),
+            query=data.get("query", ""),
+            user_id=user_id,
+            client_ip=client_ip,
+            user_agent=data.get("user_agent", ""),
+            source=source,
+            environment_id=self.client.get_environment_id(),
+            body=data.get("body"),
+            headers=data.get("headers"),
+        )
+
+    async def process_sync(self, request: Any, source: str) -> Decision:
+        """Process request synchronously - wait for decision."""
+        packet = self.build_packet(request, source)
 
         try:
             event = await self.client.aingest(
-                payload=payload,
-                metadata={
-                    "source": "middleware-sync",
-                    "client_ip": client_ip,
-                    "env_id": env_id,
-                },
+                payload=packet["payload"],
+                metadata=packet["metadata"],
             )
-            # Use signal from ingest response directly
-            signal = event.signal or "allow"
-            return Decision(verdict=signal, reason="ingest_response")
-        except ArgosError as e:
-            logger.error(f"Error processing request: {e}")
-            return Decision(verdict="allow", reason="error_allow")
 
-    async def process_async(self, request: Any) -> Decision:
+            if event.signal == "BLOCK":
+                reason = event.decision.get("reason") if event.decision else "blocked"
+                return Decision(verdict="block", reason=reason)
+
+            return Decision(verdict="allow", reason="ok")
+        except Exception as e:
+            logger.error(f"Error processing request: {e}")
+            return Decision(verdict="allow", reason=f"error: {e}")
+
+    async def process_async(self, request: Any, source: str) -> Decision:
         """Process request asynchronously - queue and return pending."""
-        payload = self.build_payload(request)
-        client_ip = self.get_client_ip(request)
-        env_id = self.client.get_environment_id()
+        packet = self.build_packet(request, source)
 
         try:
             await self.client.aqueue_event(
-                payload=payload,
-                metadata={
-                    "source": "middleware-async",
-                    "client_ip": client_ip,
-                    "env_id": env_id,
-                },
+                payload=packet["payload"],
+                metadata=packet["metadata"],
             )
         except Exception as e:
             logger.error(f"Error queueing event: {e}")
 
         return Decision(verdict="allow", reason="async_pending")
 
-    async def process(self, request: Any) -> Decision:
-        """Process request based on mode - check blocklist first."""
-        # Check if client IP is blocked before processing
-        blocked, reason = await self.check_blocklist(request)
-        if blocked:
-            return Decision(verdict="block", reason=f"ip_blocked: {reason}")
-
+    async def process(self, request: Any, source: str) -> Decision:
+        """Process request based on mode."""
         if self.config.mode == "sync":
-            return await self.process_sync(request)
-        elif self.config.mode == "async":
-            return await self.process_async(request)
-        else:
-            return await self.process_async(request)
+            return await self.process_sync(request, source)
+        return await self.process_async(request, source)
 
     async def check_blocklist(self, request: Any) -> tuple[bool, str]:
-        """
-        Check if the client IP is blocked.
-
-        Returns:
-            Tuple of (is_blocked: bool, reason: str)
-        """
+        """Check if the client IP is blocked."""
         client_ip = self.get_client_ip(request)
         if not client_ip or client_ip == "unknown":
             return False, ""

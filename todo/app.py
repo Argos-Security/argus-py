@@ -1,5 +1,6 @@
 import os
 import sys
+import atexit
 
 from flask import Flask, render_template, request, redirect, url_for, jsonify
 from flask_sqlalchemy import SQLAlchemy
@@ -12,8 +13,10 @@ app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///todos.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
 
-ARGOS_API_KEY = "argus_env_9d04bb8ee8e1837666a83ddf57854f6a"
-ARGOS_URL = "https://argos-api.tachyonix.net"
+#ARGOS_API_KEY = "argus_env_9d04bb8ee8e1837666a83ddf57854f6a"
+#ARGOS_URL = "https://argos-api.tachyonix.net"
+ARGOS_API_KEY = "argus_env_b814279536d6fe631e94105ec008adee"
+ARGOS_URL = "http://localhost:7656"
 
 argos_client = create_client(
     api_key=ARGOS_API_KEY,
@@ -21,6 +24,7 @@ argos_client = create_client(
     auto_block_on_block=True,
     auto_block_ttl=3600.0,
 )
+atexit.register(argos_client.close)
 
 FlaskMiddleware(app, argos_client, MiddlewareConfig(
     mode="sync",

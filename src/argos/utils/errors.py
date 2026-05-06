@@ -1,5 +1,7 @@
 """Argos SDK - Error Types"""
 
+from ..core import CircuitOpenError
+
 
 class ArgosError(Exception):
     """Base exception for all Argos errors."""
@@ -39,7 +41,7 @@ class ArgosTimeoutError(ArgosError):
     pass
 
 
-class ArgosCircuitOpenError(ArgosError):
+class ArgosCircuitOpenError(CircuitOpenError):
     """Exception when circuit breaker is open."""
 
     pass

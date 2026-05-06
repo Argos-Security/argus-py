@@ -32,7 +32,7 @@ Example:
 """
 
 from .client import ArgosClient, ArgosConfig, create_client
-from .errors import (
+from .utils import (
     ArgosError,
     ArgosAPIError,
     ArgosAuthenticationError,
@@ -41,6 +41,12 @@ from .errors import (
     ArgosCircuitOpenError,
 )
 from .models import Decision, Event, Investigation, Session
+
+# Backwards-compatible aliases (new paths)
+from .core import CircuitBreaker, CircuitBreakerConfig, CircuitOpenError
+from .core import RetryStrategy, RetryCalculator, RetryConfig
+from .core import HTTPTransport, TransportConfig
+from .core import BlocklistManager
 
 __version__ = "1.0.0"
 
@@ -61,6 +67,16 @@ __all__ = [
     "Event",
     "Investigation",
     "Session",
+    # Core (new paths)
+    "CircuitBreaker",
+    "CircuitBreakerConfig",
+    "CircuitOpenError",
+    "RetryStrategy",
+    "RetryCalculator",
+    "RetryConfig",
+    "HTTPTransport",
+    "TransportConfig",
+    "BlocklistManager",
 ]
 
 

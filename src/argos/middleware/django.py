@@ -5,6 +5,7 @@ from typing import Any, Optional
 
 from .base import MiddlewareConfig
 from ..client import ArgosClient
+from ..utils import extract_client_ip, EventPayloadBuilder
 from ..models import Decision
 
 logger = logging.getLogger("argos.middleware.django")
@@ -28,9 +29,19 @@ class DjangoMiddleware:
 
     def __init__(self, get_response):
         self.get_response = get_response
-        # Lazy import to avoid loading Django settings at import time
         self._client = None
         self._config = None
+        self._payload_builder = None
+
+    @property
+    def payload_builder(self):
+        if self._payload_builder is None:
+            self._payload_builder = EventPayloadBuilder(
+                include_body=self.config.include_body,
+                include_headers=self.config.include_headers,
+                identity_header=self.config.identity_header or "X-User-ID",
+            )
+        return self._payload_builder
 
     @property
     def client(self):
@@ -144,22 +155,22 @@ class DjangoMiddleware:
 
     def build_payload(self, request) -> dict:
         """Build the event payload from Django request."""
-        payload = {
-            "event_type": request.method.lower(),
-            "path": request.path,
-            "user_id": self.get_user_id(request) or "anonymous",
-            "ip_address": self.get_client_ip(request),
-            "status": "success",
-        }
+        if self.config.custom_payload_builder:
+            return self.config.custom_payload_builder(request)
 
-        if self.config.include_headers:
-            payload["headers"] = dict(request.headers)
-
-        return payload
+        return self.payload_builder.build(
+            method=request.method,
+            path=request.path,
+            query=str(request.META.get("QUERY_STRING", "")),
+            user_id=self.get_user_id(request),
+            client_ip=self.get_client_ip(request),
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            headers=dict(request.headers) if self.config.include_headers else None,
+        )
 
     def get_client_ip(self, request) -> str:
         """Extract client IP from Django request."""
-        from ..ip import extract_client_ip
+        from ..utils.ip import extract_client_ip
 
         direct_ip = request.META.get("REMOTE_ADDR", "unknown")
         return extract_client_ip(
