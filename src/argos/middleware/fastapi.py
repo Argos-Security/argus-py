@@ -6,7 +6,7 @@ from typing import Any, Optional
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from .base import MiddlewareConfig
+from .base import BaseMiddleware, MiddlewareConfig
 from ..client import ArgosClient
 from ..utils import extract_client_ip, EventPayloadBuilder
 from ..models import Decision

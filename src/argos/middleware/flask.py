@@ -3,7 +3,7 @@
 import logging
 from typing import Any, Optional
 
-from .base import MiddlewareConfig
+from .base import BaseMiddleware, MiddlewareConfig
 from ..client import ArgosClient
 from ..utils import extract_client_ip, EventPayloadBuilder
 from ..models import Decision

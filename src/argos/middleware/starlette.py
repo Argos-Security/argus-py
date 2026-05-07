@@ -15,7 +15,7 @@ from ..utils import extract_client_ip
 logger = logging.getLogger("argos.middleware.starlette")
 
 
-class StarletteMiddleware(BaseHTTPMiddleware):
+class StarletteMiddleware(BaseHTTPMiddleware, BaseMiddleware):
     """Starlette middleware for Argos security."""
 
     def __init__(self, app: Any, client: ArgosClient, config: Optional[MiddlewareConfig] = None):
