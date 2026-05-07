@@ -17,7 +17,7 @@ logger = logging.getLogger("argos.transport")
 class TransportConfig:
     """Configuration for HTTP transport."""
 
-    base_url: str = "https://argos-api.tachyonix.net"
+    base_url: str = "https://api.argossecops.com"
     timeout: float = 30.0
     headers: dict = field(default_factory=dict)
 

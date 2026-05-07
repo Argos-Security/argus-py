@@ -29,7 +29,7 @@ class TestArgosConfig:
         """Test creating config from API key string."""
         config = ArgosConfig(api_key="test_key")
         assert config.api_key == "test_key"
-        assert config.base_url == "https://argos-api.tachyonix.net"
+        assert config.base_url == "https://api.argossecops.com"
     
     def test_config_from_dict(self):
         """Test creating config from dict."""

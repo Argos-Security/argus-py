@@ -38,7 +38,7 @@ class ArgosConfig:
     """Configuration for the Argos client."""
 
     api_key: str
-    base_url: str = "https://argos-api.tachyonix.net"
+    base_url: str = "https://api.argossecops.com"
     timeout: float = 30.0
     max_retries: int = 3
     retry_strategy: RetryStrategy = RetryStrategy.EXPONENTIAL
@@ -615,7 +615,7 @@ class ArgosClient:
 # Convenience function for quick initialization
 def create_client(
     api_key: str,
-    base_url: str = "https://argos-api.tachyonix.net",
+    base_url: str = "https://api.argossecops.com",
     **kwargs,
 ) -> ArgosClient:
     """

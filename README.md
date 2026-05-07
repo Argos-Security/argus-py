@@ -76,7 +76,7 @@ from argos import create_client
 
 client = create_client(
     api_key="your-api-key",
-    base_url="https://argos-api.tachyonix.net",
+    base_url="https://api.argossecops.com",
     
     # Reliability
     max_retries=3,                   # Max retry attempts
