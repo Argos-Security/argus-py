@@ -158,6 +158,14 @@ class DjangoMiddleware:
         if self.config.custom_payload_builder:
             return self.config.custom_payload_builder(request)
 
+        body = None
+        if request.method in ("POST", "PUT", "PATCH"):
+            try:
+                if request.body:
+                    body = request.body.decode("utf-8", errors="replace")
+            except Exception as e:
+                logger.warning(f"[Argos] Error reading body: {e}")
+
         return self.payload_builder.build(
             method=request.method,
             path=request.path,
@@ -166,6 +174,7 @@ class DjangoMiddleware:
             client_ip=self.get_client_ip(request),
             user_agent=request.META.get("HTTP_USER_AGENT", ""),
             headers=dict(request.headers) if self.config.include_headers else None,
+            body=body,
         )
 
     def get_client_ip(self, request) -> str:

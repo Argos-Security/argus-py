@@ -34,12 +34,14 @@ class FlaskMiddleware(BaseMiddleware):
         }
 
         if request.method in ("POST", "PUT", "PATCH"):
-            if request.data:
+            if request.is_json:
                 data["body"] = request.data.decode("utf-8", errors="replace")
-            elif request.form:
-                data["form"] = dict(request.form)
-            elif request.json:
                 data["json"] = request.json
+            elif request.form:
+                import urllib.parse
+                data["body"] = urllib.parse.urlencode(request.form)
+            elif request.data:
+                data["body"] = request.data.decode("utf-8", errors="replace")
 
         if self.config.include_headers:
             data["headers"] = dict(request.headers)

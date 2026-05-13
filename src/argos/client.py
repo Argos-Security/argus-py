@@ -21,6 +21,7 @@ from .core import RetryStrategy, RetryCalculator, RetryConfig
 from .core import BlocklistManager
 from .utils import ArgosError, ArgosAPIError, ArgosAuthenticationError, ArgosRateLimitError, ArgosTimeoutError
 from .models import Decision, Event, BlockStatus, BlocklistEntry, normalize_event_response
+from .validation import validate_metadata, ValidationError
 
 logger = logging.getLogger("argos")
 
@@ -178,6 +179,7 @@ class ArgosClient:
             "Content-Type": "application/json",
             "X-API-Key": self.config.api_key,
             "User-Agent": "Argos-Python-SDK/1.0.0",
+            "X-Argos-Schema-Version": "2",
         }
 
     def _request(
@@ -290,23 +292,39 @@ class ArgosClient:
 
     def _prepare_packet(self, payload: dict, metadata: Optional[dict] = None) -> dict:
         """Internal helper to ensure all ingestion calls have consistent structure."""
-        packet = {
-            "payload": payload,
-            "metadata": metadata or {}
-        }
+        m = (metadata or {}).copy()
         
-        # Ensure environment_id is present in both top-level and metadata
-        env_id = self.config.environment_id
-        if env_id:
-            packet["environment_id"] = env_id
-            if "env_id" not in packet["metadata"]:
-                packet["metadata"]["env_id"] = env_id
-                
-        # Ensure externalID in metadata
-        if "externalID" not in packet["metadata"] and "external_id" not in packet["metadata"]:
-            packet["metadata"]["externalID"] = payload.get("user_id", "anonymous")
+        # Normalize environment ID
+        if not m.get("env_id") and self.config.environment_id:
+            m["env_id"] = self.config.environment_id
             
-        return packet
+        # Normalize client IP
+        if not m.get("client_ip"):
+            if m.get("ipAddress"):
+                m["client_ip"] = m["ipAddress"]
+            elif "actor" in payload and payload["actor"].get("ip"):
+                m["client_ip"] = payload["actor"]["ip"]
+            elif payload.get("ip_address"):
+                m["client_ip"] = payload["ip_address"]
+
+        # Normalize external ID
+        if not m.get("externalID") and not m.get("external_id"):
+            user_id = payload.get("user_id")
+            if not user_id and "actor" in payload:
+                user_id = payload["actor"].get("user_id")
+            m["externalID"] = user_id or "anonymous"
+
+        # Normalize User Agent
+        if not m.get("userAgent"):
+            if m.get("user_agent"):
+                m["userAgent"] = m["user_agent"]
+            elif "actor" in payload and payload["actor"].get("ua"):
+                m["userAgent"] = payload["actor"]["ua"]
+
+        return {
+            "payload": payload,
+            "metadata": m
+        }
 
     def ingest(self, payload: dict, metadata: Optional[dict] = None) -> Event:
         """
@@ -320,7 +338,11 @@ class ArgosClient:
             Event: The created event with ID and details
         """
         packet = self._prepare_packet(payload, metadata)
-        logger.debug(f"[Argos] Ingesting event: {payload.get('event_type', 'unknown')}")
+        
+        # Validate metadata before sending
+        validate_metadata(packet["metadata"])
+        
+        logger.debug(f"[Argos] Ingesting event v2")
 
         response = self._request("POST", "/api/v1/ingest", json_data=packet)
         event = normalize_event_response(response)
@@ -360,18 +382,20 @@ class ArgosClient:
         packets = []
         for i, payload in enumerate(payloads):
             m = metadata[i] if metadata and i < len(metadata) else None
-            packets.append(self._prepare_packet(payload, m))
+            packet = self._prepare_packet(payload, m)
+            
+            # Validate metadata for each event in the batch
+            validate_metadata(packet["metadata"])
+            
+            packets.append(packet)
 
-        # The batch API expects a single packet with lists, or a list of packets?
-        # Usually /ingest/batch expects: { "payloads": [...], "metadata": [...], "environment_id": "..." }
-        # Let's align with what's expected by the backend (based on previous code)
-        
+        # The batch API expects a single packet with lists
         batch_data = {
-            "payloads": [p["payload"] for p in packets],
-            "metadata": [p["metadata"] for p in packets]
+            "events": [
+                {"payload": p["payload"], "metadata": p["metadata"]}
+                for p in packets
+            ]
         }
-        if self.config.environment_id:
-            batch_data["environment_id"] = self.config.environment_id
 
         response = self._request("POST", "/api/v1/ingest/batch", json_data=batch_data)
 

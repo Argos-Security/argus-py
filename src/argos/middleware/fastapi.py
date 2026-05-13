@@ -36,6 +36,9 @@ class FastAPIMiddleware(BaseHTTPMiddleware, BaseMiddleware):
                 body = await request.body()
                 if body:
                     data["body"] = body.decode("utf-8", errors="replace")
+                    async def receive():
+                        return {"type": "http.request", "body": body}
+                    request._receive = receive
             except Exception as e:
                 logger.error(f"[Argos] Error extracting body: {e}")
 

@@ -22,13 +22,24 @@ class StarletteMiddleware(BaseHTTPMiddleware, BaseMiddleware):
         super().__init__(app)
         BaseMiddleware.__init__(self, client, config)
 
-    def get_request_data(self, request: Request) -> dict:
+    async def get_request_data(self, request: Request) -> dict:
         """Extract data from Starlette request."""
         data = {
             "method": request.method,
             "path": request.url.path,
             "query": str(request.url.query),
         }
+
+        if request.method in ("POST", "PUT", "PATCH"):
+            try:
+                body = await request.body()
+                if body:
+                    data["body"] = body.decode("utf-8", errors="replace")
+                    async def receive():
+                        return {"type": "http.request", "body": body}
+                    request._receive = receive
+            except Exception as e:
+                logger.error(f"[Argos] Error extracting body: {e}")
 
         if self.config.include_headers:
             data["headers"] = dict(request.headers)

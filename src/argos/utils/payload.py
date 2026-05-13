@@ -1,5 +1,6 @@
 """Event payload builder for creating consistent event payloads."""
 
+import json
 import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
@@ -26,7 +27,7 @@ class EventPayloadBuilder:
         self,
         method: str,
         path: str,
-        query: str,
+        query: Any,
         user_id: Optional[str],
         client_ip: str,
         user_agent: str,
@@ -35,62 +36,66 @@ class EventPayloadBuilder:
         body: Optional[str] = None,
         headers: Optional[dict] = None,
         extra_metadata: Optional[dict] = None,
+        resource_pattern: Optional[str] = None,
+        resource_ids: Optional[dict] = None,
     ) -> dict:
         """
-        Build a full event packet (payload + metadata + env) for ingestion.
-
-        Args:
-            method: HTTP method (GET, POST, etc.)
-            path: Request path
-            query: Query string
-            user_id: User ID extracted from request
-            client_ip: Client IP address
-            user_agent: User-Agent header
-            source: Source of the event (e.g., 'middleware-fastapi')
-            environment_id: Argos environment ID
-            body: Request body (optional)
-            headers: Request headers (optional)
-            extra_metadata: Any additional metadata to include
-
-        Returns:
-            Dict containing 'payload', 'metadata', and 'environment_id'
+        Build a full event packet (payload + metadata) for ingestion.
         """
-        if self.custom_builder:
-            # If custom builder is used, we assume it returns the full packet or just payload?
-            # Let's assume it returns a payload and we wrap it.
-            payload = self.custom_builder(
-                method=method,
-                path=path,
-                query=query,
-                user_id=user_id,
-                client_ip=client_ip,
-                user_agent=user_agent,
-                body=body,
-                headers=headers,
-            )
-        else:
-            payload = {
-                "event_type": method.lower(),
-                "path": path,
-                "query": query,
-                "user_id": user_id or "anonymous",
-                "ip_address": client_ip,
-                "user_agent": user_agent,
-                "status": "success",
+        from datetime import datetime
+        
+        headers = headers or {}
+        is_ajax = headers.get("X-Requested-With") == "XMLHttpRequest"
+        if not is_ajax and "application/json" in headers.get("Accept", ""):
+            is_ajax = True
+            
+        content_length = 0
+        try:
+            content_length = int(headers.get("Content-Length", 0))
+        except (ValueError, TypeError):
+            pass
+
+        event = {
+            "type": "http_request",
+            "method": method.upper(),
+            "path": path,
+            "timestamp": datetime.utcnow().isoformat() + "Z",
+        }
+        if resource_pattern:
+            event["pattern"] = resource_pattern
+
+        actor = {
+            "user_id": user_id or "anonymous",
+            "ip": client_ip,
+            "ua": user_agent,
+        }
+        if resource_ids:
+            actor["resource_ids"] = resource_ids
+
+        payload = {
+            "event": event,
+            "actor": actor,
+            "data": {
+                "headers": headers,
+                "query": query if isinstance(query, dict) else {},
+                "content_length": content_length,
+                "is_ajax": is_ajax,
             }
-
-            if self.include_body and body:
-                payload["body"] = body
-
-            if self.include_headers and headers:
-                payload["headers"] = headers
+        }
+        
+        if body and self.include_body:
+            payload["data"]["body"] = body
+            content_type = headers.get("Content-Type", "") if isinstance(headers, dict) else ""
+            if "application/json" in content_type:
+                try:
+                    payload["data"]["json"] = json.loads(body)
+                except (json.JSONDecodeError, TypeError):
+                    pass
 
         metadata = {
             "source": source,
-            "ipAddress": client_ip,
-            "userAgent": user_agent,
-            "externalID": user_id or "anonymous",
             "client_ip": client_ip,
+            "schema_version": "2",
         }
         
         if environment_id:
@@ -99,15 +104,10 @@ class EventPayloadBuilder:
         if extra_metadata:
             metadata.update(extra_metadata)
 
-        packet = {
+        return {
             "payload": payload,
             "metadata": metadata,
         }
-        
-        if environment_id:
-            packet["environment_id"] = environment_id
-            
-        return packet
 
     def build(self, **kwargs) -> dict:
         """Legacy support for building just the payload."""
