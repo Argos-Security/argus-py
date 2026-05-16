@@ -179,6 +179,28 @@ atexit.register(client.close)
 
 ---
 
+## 🎮 Demo: Todo app
+
+A working Flask-based demo lives in [`todo/`](todo/) — protected by Argos middleware in **sync mode**.
+
+### Run it
+
+```bash
+cd todo
+pip install -r requirements.txt
+ARGOS_API_KEY=your_key python app.py
+```
+
+Then open [http://localhost:5000](http://localhost:5000) and try:
+
+| Input | Expected |
+|---|---|
+| `Buy milk` | ✅ Saved |
+| `<script>alert('xss')</script>` | 🚫 Blocked with `403` and `X-Argos-Verdict: block` |
+| `'; DROP TABLE users; --` | 🚫 Blocked |
+
+---
+
 ## 📄 License
 
 MIT License - see [LICENSE](LICENSE) for details.
