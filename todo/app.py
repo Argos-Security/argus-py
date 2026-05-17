@@ -69,30 +69,7 @@ def delete(todo_id):
     return redirect(url_for('index'))
 
 
-# ─── Argos admin endpoints ─────────────────────────────────────────────────
 
-@app.route('/api/argos/spec-status', methods=['GET'])
-def spec_status():
-    sv = argos_client.spec_validator
-    return jsonify({
-        'loaded':      sv.cached_spec is not None,
-        'last_fetch':  sv.last_fetch,
-        'ttl_seconds': sv.ttl,
-        'path_count':  len((sv.cached_spec or {}).get('paths', {})),
-    })
-
-
-@app.route('/api/argos/validate', methods=['POST'])
-def spec_validate():
-    body = request.get_json(silent=True) or {}
-    result = argos_client.spec_validator.validate(
-        method=body.get('method', 'GET'),
-        path=body.get('path', '/'),
-        headers={},
-        query={},
-        body=body.get('body'),
-    )
-    return jsonify(result or {'skipped': True, 'reason': 'spec not loaded'})
 
 
 if __name__ == '__main__':
