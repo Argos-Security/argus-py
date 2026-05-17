@@ -22,6 +22,7 @@ from .core import BlocklistManager
 from .utils import ArgosError, ArgosAPIError, ArgosAuthenticationError, ArgosRateLimitError, ArgosTimeoutError
 from .models import Decision, Event, BlockStatus, BlocklistEntry, normalize_event_response
 from .validation import validate_metadata, ValidationError
+from .validation.spec_validator import SpecValidator
 
 logger = logging.getLogger("argos")
 
@@ -124,6 +125,12 @@ class ArgosClient:
         self._worker_lock = Lock()
         self._stop_event = threading.Event()
         self._worker_thread: Optional[threading.Thread] = None
+
+        self.spec_validator = SpecValidator(
+            base_url=config.base_url,
+            api_key=config.api_key
+        )
+        self.spec_validator.initialize()
 
         if not self.config.environment_id:
             self._detect_environment()
@@ -326,6 +333,32 @@ class ArgosClient:
             "metadata": m
         }
 
+    def _validate_spec_locally(self, packet: dict) -> None:
+        """Perform local OpenAPI spec validation if validator is initialized."""
+        if not hasattr(self, "spec_validator") or not self.spec_validator:
+            return
+
+        try:
+            payload = packet.get("payload", {})
+            event = payload.get("event", {})
+            method = event.get("method")
+            path = event.get("path")
+
+            if not method or not path:
+                return
+
+            data = payload.get("data", {})
+            headers = data.get("headers", {})
+            query = data.get("query", {})
+            body = data.get("body")
+
+            res = self.spec_validator.validate(method, path, headers, query, body)
+            if res:
+                packet["metadata"]["sdk_validation"] = json.dumps(res)
+                logger.debug(f"[Argos-SDK] Event validated locally: valid={res['valid']} route_matched={res['route_matched']}")
+        except Exception as e:
+            logger.warning(f"[Argos-SDK] Event local validation skipped or failed: {e}")
+
     def ingest(self, payload: dict, metadata: Optional[dict] = None) -> Event:
         """
         Ingest a single event to the Argos API.
@@ -338,6 +371,7 @@ class ArgosClient:
             Event: The created event with ID and details
         """
         packet = self._prepare_packet(payload, metadata)
+        self._validate_spec_locally(packet)
         
         # Validate metadata before sending
         validate_metadata(packet["metadata"])
@@ -383,6 +417,7 @@ class ArgosClient:
         for i, payload in enumerate(payloads):
             m = metadata[i] if metadata and i < len(metadata) else None
             packet = self._prepare_packet(payload, m)
+            self._validate_spec_locally(packet)
             
             # Validate metadata for each event in the batch
             validate_metadata(packet["metadata"])
