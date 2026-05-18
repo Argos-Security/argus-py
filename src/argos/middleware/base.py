@@ -67,12 +67,21 @@ class BaseMiddleware(ABC):
                 return True
         return False
 
-    def build_packet(self, request: Any, source: str) -> dict:
-        """Build the full event packet from request."""
+    async def build_packet(self, request: Any, source: str) -> dict:
+        """Build the full event packet from request.
+
+        Tolerates both sync (Flask, Django) and async (FastAPI, Starlette)
+        ``get_request_data`` overrides — awaits the result if it is a
+        coroutine.
+        """
+        import inspect
+
         data = self.get_request_data(request)
+        if inspect.iscoroutine(data):
+            data = await data
         user_id = self.get_user_id(request)
         client_ip = self.get_client_ip(request)
-        
+
         return self._payload_builder.build_packet(
             method=data.get("method", "request"),
             path=data.get("path", ""),
@@ -88,7 +97,7 @@ class BaseMiddleware(ABC):
 
     async def process_sync(self, request: Any, source: str) -> Decision:
         """Process request synchronously - wait for decision."""
-        packet = self.build_packet(request, source)
+        packet = await self.build_packet(request, source)
 
         try:
             event = await self.client.aingest(
@@ -107,7 +116,7 @@ class BaseMiddleware(ABC):
 
     async def process_async(self, request: Any, source: str) -> Decision:
         """Process request asynchronously - queue and return pending."""
-        packet = self.build_packet(request, source)
+        packet = await self.build_packet(request, source)
 
         try:
             await self.client.aqueue_event(

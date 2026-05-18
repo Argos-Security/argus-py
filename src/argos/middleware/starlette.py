@@ -78,7 +78,7 @@ class StarletteMiddleware(BaseHTTPMiddleware, BaseMiddleware):
         if self.should_skip(request.url.path):
             return await call_next(request)
 
-        decision = await self.process(request)
+        decision = await self.process(request, source="middleware-starlette")
 
         if decision.verdict.lower() == "block" and self.config.mode == "sync":
             return Response(
