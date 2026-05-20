@@ -1,141 +1,135 @@
 """
-Argos Security SDK
+Argos Security SDK — Python.
 
-A production-grade SDK for integrating Argos security services into your application.
-
-Features:
-- Production Ready: Circuit breaker, retry with exponential backoff
-- Framework Middleware: Drop-in middleware for FastAPI, Flask, Django, Starlette
-- Sync Operations: Synchronous API methods
-- Offline Resilience: Local event queue for high-throughput scenarios
-
-Example:
-    from argos import create_client
-
-    # Initialize client
-    client = create_client(
-        api_key="your-api-key",
-        base_url="https://api.your-argos-deployment.com"
-    )
-
-    # Manual integration
-    event = client.ingest({
-        "event_type": "login",
-        "user_id": "user123",
-        "status": "success"
-    })
-
-    decision = client.get_decision(event.id)
-    if decision.verdict == "block":
-        # block the request
-        pass
+Hexagonal architecture:
+  • domain/        pure logic, no I/O
+  • ports/         interfaces (inbound + outbound)
+  • application/   use cases composing the ports
+  • adapters/http/ concrete outbound port implementations (urllib)
+  • composition/   ArgosClient facade
+  • middleware/    framework adapters (FastAPI, Flask, Django, Starlette)
 """
 
-from .client import ArgosClient, ArgosConfig, create_client
-from .utils import (
+# ─── Composition root ────────────────────────────────────────────────────
+from .composition import ArgosClient, create_client
+
+# ─── Configuration ──────────────────────────────────────────────────────
+from .domain.configuration import ArgosConfig, RetryStrategy
+
+# ─── Errors ─────────────────────────────────────────────────────────────
+from .domain.errors import (
     ArgosError,
     ArgosAPIError,
     ArgosAuthenticationError,
     ArgosRateLimitError,
     ArgosTimeoutError,
     ArgosCircuitOpenError,
+    ArgosValidationError,
+    ArgosQueueFullError,
 )
-from .models import Decision, Event, Investigation, Session
+# Alias: old `CircuitOpenError` lived in core; new SDK uses ArgosCircuitOpenError.
+CircuitOpenError = ArgosCircuitOpenError
 
-# Backwards-compatible aliases (new paths)
-from .core import CircuitBreaker, CircuitBreakerConfig, CircuitOpenError
-from .core import RetryStrategy, RetryCalculator, RetryConfig
-from .core import HTTPTransport, TransportConfig
-from .core import BlocklistManager
+# ─── Models ─────────────────────────────────────────────────────────────
+from .domain.models import (
+    Decision, Event, Investigation, Session,
+    BlocklistEntry, BlockStatus, Verdict,
+    normalize_event_response,
+)
 
-__version__ = "1.0.0"
+# ─── Resilience (advanced) ──────────────────────────────────────────────
+from .domain.resilience import (
+    CircuitBreaker, CircuitBreakerConfig,
+    RetryCalculator, RetryConfig, calculate_delay,
+)
+
+# ─── Caching ────────────────────────────────────────────────────────────
+from .domain.caching import BlocklistCache
+
+# ─── Validation ─────────────────────────────────────────────────────────
+from .domain.validation import (
+    validate_metadata, ValidationError,
+    OpenApiSpec, OpenApiValidator,
+    SdkValidationResult, SdkValidationViolation,
+)
+
+# ─── Application services (advanced) ────────────────────────────────────
+from .application.services import SpecValidationService
+
+# ─── Ports (advanced / for tests) ───────────────────────────────────────
+from .ports.outbound import (
+    ArgosTransport, TransportRequest, TransportResponse,
+    SpecSource,
+    Clock, SystemClock,
+    Diagnostics, LoggingDiagnostics, NullDiagnostics,
+)
+
+# ─── Adapters (advanced) ────────────────────────────────────────────────
+from .adapters.http import UrllibArgosTransport, HttpSpecSource
+# Legacy alias
+HTTPTransport = UrllibArgosTransport
+
+# ─── Application use cases (advanced) — old BlocklistManager alias ──────
+from .application.use_cases import BlockEntityUseCase
+BlocklistManager = BlockEntityUseCase
+
+# ─── TransportConfig: legacy class kept for backwards compat ────────────
+from dataclasses import dataclass, field
+@dataclass
+class TransportConfig:
+    base_url: str = "https://api.argossecops.com"
+    timeout:  float = 30.0
+    headers:  dict = field(default_factory=dict)
+
+
+__version__ = "1.3.0"
+
 
 __all__ = [
-    # Client
-    "ArgosClient",
-    "ArgosConfig",
-    "create_client",
+    # Composition
+    "ArgosClient", "ArgosConfig", "create_client",
     # Errors
-    "ArgosError",
-    "ArgosAPIError",
-    "ArgosAuthenticationError",
-    "ArgosRateLimitError",
-    "ArgosTimeoutError",
-    "ArgosCircuitOpenError",
+    "ArgosError", "ArgosAPIError", "ArgosAuthenticationError",
+    "ArgosRateLimitError", "ArgosTimeoutError", "ArgosCircuitOpenError",
+    "ArgosValidationError", "ArgosQueueFullError", "CircuitOpenError",
     # Models
-    "Decision",
-    "Event",
-    "Investigation",
-    "Session",
-    # Core (new paths)
-    "CircuitBreaker",
-    "CircuitBreakerConfig",
-    "CircuitOpenError",
-    "RetryStrategy",
-    "RetryCalculator",
-    "RetryConfig",
-    "HTTPTransport",
-    "TransportConfig",
-    "BlocklistManager",
+    "Decision", "Event", "Investigation", "Session",
+    "BlocklistEntry", "BlockStatus", "Verdict", "normalize_event_response",
+    # Resilience
+    "CircuitBreaker", "CircuitBreakerConfig",
+    "RetryStrategy", "RetryCalculator", "RetryConfig", "calculate_delay",
+    # Caching
+    "BlocklistCache",
+    # Validation
+    "validate_metadata", "ValidationError",
+    "OpenApiSpec", "OpenApiValidator",
+    "SdkValidationResult", "SdkValidationViolation",
+    "SpecValidationService",
+    # Ports
+    "ArgosTransport", "TransportRequest", "TransportResponse",
+    "SpecSource", "Clock", "SystemClock",
+    "Diagnostics", "LoggingDiagnostics", "NullDiagnostics",
+    # Adapters
+    "UrllibArgosTransport", "HttpSpecSource",
+    # Legacy aliases
+    "HTTPTransport", "TransportConfig", "BlocklistManager",
 ]
 
 
 def create_middleware(client, mode="async", **kwargs):
-    """
-    Create an Argos middleware function.
-
-    Args:
-        client: ArgosClient instance
-        mode: "sync" (wait for decision) or "async" (queue and continue)
-        **kwargs: Additional options
-
-    Returns:
-        Middleware function
-    """
+    """Auto-detect framework + return its middleware."""
     try:
-        from .middleware.fastapi import FastAPIMiddleware
-        from .middleware.base import MiddlewareConfig
-
+        from .middleware.fastapi import FastAPIMiddleware  # noqa: F401
         return FastAPIMiddleware
-    except ImportError:
-        pass
-
+    except ImportError: pass
     try:
-        from .middleware.flask import FlaskMiddleware
-
+        from .middleware.flask import FlaskMiddleware  # noqa: F401
         return FlaskMiddleware
-    except ImportError:
-        pass
-
+    except ImportError: pass
     try:
-        from .middleware.django import DjangoMiddleware
-
+        from .middleware.django import DjangoMiddleware  # noqa: F401
         return DjangoMiddleware
-    except ImportError:
-        pass
-
+    except ImportError: pass
     raise ImportError(
         "No compatible framework detected. Install FastAPI, Flask, or Django to use middleware."
     )
-
-
-# Backwards compatibility aliases
-ArgosClient = ArgosClient
-ArgosConfig = ArgosConfig
-create_client = create_client
-ArgosError = ArgosError
-ArgosAPIError = ArgosAPIError
-ArgosAuthenticationError = ArgosAuthenticationError
-ArgosRateLimitError = ArgosRateLimitError
-ArgosTimeoutError = ArgosTimeoutError
-ArgosCircuitOpenError = ArgosCircuitOpenError
-
-# Legacy aliases (deprecated, use Argos* names)
-argosClient = ArgosClient
-argosConfig = ArgosConfig
-argosError = ArgosError
-argosAPIError = ArgosAPIError
-argosAuthenticationError = ArgosAuthenticationError
-argosRateLimitError = ArgosRateLimitError
-argosTimeoutError = ArgosTimeoutError
-argosCircuitOpenError = ArgosCircuitOpenError

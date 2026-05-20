@@ -4,9 +4,9 @@ import logging
 from typing import Any, Optional
 
 from .base import BaseMiddleware, MiddlewareConfig
-from ..client import ArgosClient
+from ..composition import ArgosClient
 from ..utils import extract_client_ip, EventPayloadBuilder
-from ..models import Decision
+from ..domain.models import Decision
 
 logger = logging.getLogger("argos.middleware.flask")
 

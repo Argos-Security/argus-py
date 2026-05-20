@@ -7,9 +7,9 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .base import BaseMiddleware, MiddlewareConfig
-from ..client import ArgosClient
+from ..composition import ArgosClient
 from ..utils import extract_client_ip, EventPayloadBuilder
-from ..models import Decision
+from ..domain.models import Decision
 
 logger = logging.getLogger("argos.middleware.fastapi")
 
@@ -87,11 +87,15 @@ class FastAPIMiddleware(BaseHTTPMiddleware, BaseMiddleware):
 
         decision = await self.process(request, source="middleware-fastapi")
 
-        if decision.verdict == "BLOCK" and self.config.mode == "sync":
+        if decision.verdict.lower() == "block" and self.config.mode == "sync":
             return Response(
                 content='{"error": "blocked", "reason": "' + decision.reason + '"}',
                 status_code=403,
                 media_type="application/json",
+                headers={
+                    "X-Argos-Verdict": "block",
+                    "X-Argos-Reason":  decision.reason,
+                },
             )
 
         response = await call_next(request)

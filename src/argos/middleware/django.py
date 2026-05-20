@@ -4,9 +4,9 @@ import logging
 from typing import Any, Optional
 
 from .base import MiddlewareConfig
-from ..client import ArgosClient
+from ..composition import ArgosClient
 from ..utils import extract_client_ip, EventPayloadBuilder
-from ..models import Decision
+from ..domain.models import Decision
 
 logger = logging.getLogger("argos.middleware.django")
 
@@ -52,7 +52,7 @@ class DjangoMiddleware:
             if not api_key:
                 raise ValueError("ARGOS_API_KEY not configured in Django settings")
 
-            from ..client import create_client
+            from ..composition import create_client
 
             base_url = getattr(settings, "ARGOS_BASE_URL", "https://api.argossecops.com")
             self._client = create_client(api_key=api_key, base_url=base_url)

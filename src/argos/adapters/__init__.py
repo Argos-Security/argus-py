@@ -1,0 +1,1 @@
+"""Concrete outbound port implementations."""

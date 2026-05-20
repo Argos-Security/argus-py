@@ -5,9 +5,9 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Any, Optional
 
-from ..client import ArgosClient
+from ..composition import ArgosClient
 from ..utils import ArgosError, EventPayloadBuilder
-from ..models import Decision
+from ..domain.models import Decision
 
 logger = logging.getLogger("argos.middleware")
 

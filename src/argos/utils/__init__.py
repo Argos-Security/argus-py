@@ -1,8 +1,10 @@
-"""Argos Utils Module - Utility functions."""
+"""Re-export shim — old `argos.utils` namespace now resolves to the
+new hexagonal layout. Kept for backwards compat (middlewares import
+`extract_client_ip`, `EventPayloadBuilder`, errors via this module)."""
 
 from .ip import extract_client_ip
-from .payload import EventPayloadBuilder
-from .errors import (
+from ..domain.events.payload_builder import EventPayloadBuilder
+from ..domain.errors import (
     ArgosError,
     ArgosAPIError,
     ArgosAuthenticationError,
@@ -12,23 +14,11 @@ from .errors import (
     ArgosValidationError,
     ArgosQueueFullError,
 )
-from .protocols import HTTPTransportProtocol, BlocklistManagerProtocol
 
 __all__ = [
-    # IP
     "extract_client_ip",
-    # Payload
     "EventPayloadBuilder",
-    # Errors
-    "ArgosError",
-    "ArgosAPIError",
-    "ArgosAuthenticationError",
-    "ArgosRateLimitError",
-    "ArgosTimeoutError",
-    "ArgosCircuitOpenError",
-    "ArgosValidationError",
-    "ArgosQueueFullError",
-    # Protocols
-    "HTTPTransportProtocol",
-    "BlocklistManagerProtocol",
+    "ArgosError", "ArgosAPIError", "ArgosAuthenticationError",
+    "ArgosRateLimitError", "ArgosTimeoutError", "ArgosCircuitOpenError",
+    "ArgosValidationError", "ArgosQueueFullError",
 ]

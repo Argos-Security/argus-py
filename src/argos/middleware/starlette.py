@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from .base import BaseMiddleware, MiddlewareConfig
-from ..client import ArgosClient
+from ..composition import ArgosClient
 from ..utils import extract_client_ip
 
 logger = logging.getLogger("argos.middleware.starlette")
@@ -85,6 +85,10 @@ class StarletteMiddleware(BaseHTTPMiddleware, BaseMiddleware):
                 content='{"error": "blocked", "reason": "' + decision.reason + '"}',
                 status_code=403,
                 media_type="application/json",
+                headers={
+                    "X-Argos-Verdict": "block",
+                    "X-Argos-Reason":  decision.reason,
+                },
             )
 
         response = await call_next(request)
