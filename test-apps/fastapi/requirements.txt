@@ -1,0 +1,3 @@
+argos-python  # install editable from sibling SDK
+fastapi
+uvicorn[standard]

@@ -68,7 +68,7 @@ class BaseMiddleware(ABC):
         return False
 
     async def build_packet(self, request: Any, source: str) -> dict:
-        """Build the full event packet from request.
+        """Build the full event packet from request — async path.
 
         Tolerates both sync (Flask, Django) and async (FastAPI, Starlette)
         ``get_request_data`` overrides — awaits the result if it is a
@@ -79,6 +79,22 @@ class BaseMiddleware(ABC):
         data = self.get_request_data(request)
         if inspect.iscoroutine(data):
             data = await data
+        return self._build_packet_from_data(data, request, source)
+
+    def build_packet_sync(self, request: Any, source: str) -> dict:
+        """Sync variant of :meth:`build_packet` for use inside Flask/Django
+        handlers where ``await`` is not available. Requires the subclass'
+        ``get_request_data`` to be synchronous."""
+        data = self.get_request_data(request)
+        import inspect
+        if inspect.iscoroutine(data):
+            raise RuntimeError(
+                "build_packet_sync called but get_request_data returned a coroutine. "
+                "Use build_packet (async) instead."
+            )
+        return self._build_packet_from_data(data, request, source)
+
+    def _build_packet_from_data(self, data: dict, request: Any, source: str) -> dict:
         user_id = self.get_user_id(request)
         client_ip = self.get_client_ip(request)
 
