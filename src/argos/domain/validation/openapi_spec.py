@@ -9,8 +9,8 @@ from typing import Any, Optional
 
 @dataclass
 class CompiledPath:
-    template:   str
-    pattern:    re.Pattern
+    template: str
+    pattern: re.Pattern
     operations: dict[str, dict]
 
 
@@ -18,7 +18,7 @@ class OpenApiSpec:
     """Parsed OpenAPI document."""
 
     def __init__(self, raw_doc: dict[str, Any], paths: list[CompiledPath]):
-        self.raw   = raw_doc
+        self.raw = raw_doc
         self.paths = paths
 
     @classmethod
@@ -42,11 +42,13 @@ class OpenApiSpec:
             if not isinstance(item, dict):
                 continue
             ops = {k.lower(): v for k, v in item.items() if isinstance(v, dict)}
-            compiled.append(CompiledPath(
-                template = template,
-                pattern  = _template_to_regex(template),
-                operations = ops,
-            ))
+            compiled.append(
+                CompiledPath(
+                    template=template,
+                    pattern=_template_to_regex(template),
+                    operations=ops,
+                )
+            )
         return cls(doc, compiled)
 
     def resolve_ref(self, ref: str) -> Optional[dict]:
