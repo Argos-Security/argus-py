@@ -5,7 +5,10 @@ import json
 from typing import Any
 
 from ...domain.errors import (
-    ArgosAPIError, ArgosAuthenticationError, ArgosError, ArgosRateLimitError,
+    ArgosAPIError,
+    ArgosAuthenticationError,
+    ArgosError,
+    ArgosRateLimitError,
 )
 from ...ports.outbound.transport import TransportResponse
 
@@ -40,7 +43,9 @@ def _map_error(res: TransportResponse) -> ArgosError:
         return ArgosAuthenticationError("Invalid API key", 401, res.body)
     if res.status == 429:
         return ArgosRateLimitError(
-            "Rate limit exceeded", 429, res.body,
+            "Rate limit exceeded",
+            429,
+            res.body,
             res.retry_after_secs if res.retry_after_secs is not None else 60.0,
         )
     if res.status >= 500:

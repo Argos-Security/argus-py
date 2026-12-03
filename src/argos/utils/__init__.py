@@ -2,23 +2,28 @@
 new hexagonal layout. Kept for backwards compat (middlewares import
 `extract_client_ip`, `EventPayloadBuilder`, errors via this module)."""
 
-from .ip import extract_client_ip
-from ..domain.events.payload_builder import EventPayloadBuilder
 from ..domain.errors import (
-    ArgosError,
     ArgosAPIError,
     ArgosAuthenticationError,
+    ArgosCircuitOpenError,
+    ArgosError,
+    ArgosQueueFullError,
     ArgosRateLimitError,
     ArgosTimeoutError,
-    ArgosCircuitOpenError,
     ArgosValidationError,
-    ArgosQueueFullError,
 )
+from ..domain.events.payload_builder import EventPayloadBuilder
+from .ip import extract_client_ip
 
 __all__ = [
     "extract_client_ip",
     "EventPayloadBuilder",
-    "ArgosError", "ArgosAPIError", "ArgosAuthenticationError",
-    "ArgosRateLimitError", "ArgosTimeoutError", "ArgosCircuitOpenError",
-    "ArgosValidationError", "ArgosQueueFullError",
+    "ArgosError",
+    "ArgosAPIError",
+    "ArgosAuthenticationError",
+    "ArgosRateLimitError",
+    "ArgosTimeoutError",
+    "ArgosCircuitOpenError",
+    "ArgosValidationError",
+    "ArgosQueueFullError",
 ]

@@ -11,8 +11,8 @@ class InvalidVerdictError(ValueError):
 class Decision:
     """A security decision returned by the Argos engine."""
 
-    VERDICT_ALLOW   = "allow"
-    VERDICT_BLOCK   = "block"
+    VERDICT_ALLOW = "allow"
+    VERDICT_BLOCK = "block"
     VERDICT_PENDING = "pending"
     _VALID = frozenset({"allow", "block", "pending"})
 
@@ -28,11 +28,16 @@ class Decision:
         object.__setattr__(self, "verdict", normalized)
 
     @property
-    def is_allowed(self) -> bool: return self.verdict == "allow"
+    def is_allowed(self) -> bool:
+        return self.verdict == "allow"
+
     @property
-    def is_blocked(self) -> bool: return self.verdict == "block"
+    def is_blocked(self) -> bool:
+        return self.verdict == "block"
+
     @property
-    def is_pending(self) -> bool: return self.verdict == "pending"
+    def is_pending(self) -> bool:
+        return self.verdict == "pending"
 
     def to_dict(self) -> dict:
         return {"verdict": self.verdict, "reason": self.reason}

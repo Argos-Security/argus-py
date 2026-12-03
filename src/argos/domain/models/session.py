@@ -7,6 +7,7 @@ from typing import Optional
 @dataclass
 class Session:
     """A user session returned by Argos."""
+
     id: str
     identity_id: str
     environment_id: str
@@ -19,6 +20,7 @@ class Session:
 @dataclass
 class Investigation:
     """An investigation created by Argos in response to an event."""
+
     id: str
     event_id: str
     status: str

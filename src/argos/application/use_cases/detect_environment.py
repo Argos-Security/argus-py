@@ -1,8 +1,7 @@
 """Best-effort env_id detection via `GET /api/v1/me`."""
 
 from ...ports.outbound.diagnostics import Diagnostics
-from ...ports.outbound.transport   import ArgosTransport, TransportRequest
-
+from ...ports.outbound.transport import ArgosTransport, TransportRequest
 from ..services.response_interpreter import ResponseInterpreter
 
 
@@ -15,9 +14,9 @@ class DetectEnvironmentUseCase:
         diagnostics: Diagnostics,
     ):
         self._transport = transport
-        self._set_env   = set_env
-        self._get_env   = get_env
-        self._diag      = diagnostics
+        self._set_env = set_env
+        self._get_env = get_env
+        self._diag = diagnostics
 
     def execute(self) -> None:
         if self._get_env():

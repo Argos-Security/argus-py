@@ -1,5 +1,4 @@
 from ...ports.outbound.transport import ArgosTransport, TransportRequest
-
 from ..services.response_interpreter import ResponseInterpreter
 
 
