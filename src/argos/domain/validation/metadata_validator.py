@@ -1,12 +1,17 @@
 """Validates outbound metadata before it hits `/api/v1/ingest`."""
 
+import ipaddress
 import re
 from datetime import datetime
-from typing import Any
+from typing import Any, Optional
+
+from ..errors import ArgosValidationError
 
 
-class ValidationError(Exception):
-    def __init__(self, message: str, errors: list[dict] = None):
+class ValidationError(ArgosValidationError):
+    """Client-side validation failure (a specialised ArgosValidationError)."""
+
+    def __init__(self, message: str, errors: Optional[list[dict]] = None):
         super().__init__(message)
         self.errors = errors or []
 
@@ -14,6 +19,9 @@ class ValidationError(Exception):
 def validate_rfc3339(value: str) -> bool:
     if not value:
         return True
+    # RFC 3339 requires a full date AND time; date-only strings are not valid.
+    if "T" not in value and "t" not in value:
+        return False
     try:
         if value.endswith("Z"):
             value = value[:-1] + "+00:00"
@@ -26,15 +34,21 @@ def validate_rfc3339(value: str) -> bool:
 def validate_ip(value: str) -> bool:
     if not value:
         return True
-    v4 = r"^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$"
-    v6 = r"^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$|^(([0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{1,4})?::(([0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{1,4})?$"
-    return bool(re.match(v4, value) or re.match(v6, value))
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
 
 
 def validate_uuid(value: str) -> bool:
     if not value:
         return True
-    return bool(re.match(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", value))
+    return bool(
+        re.match(
+            r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", value
+        )
+    )
 
 
 def validate_metadata(metadata: dict[str, Any]) -> None:

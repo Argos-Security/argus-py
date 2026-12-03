@@ -1,15 +1,16 @@
 """SDK configuration. Pure data — no I/O, no side effects."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
 
 class RetryStrategy(str, Enum):
     """Retry strategy for failed requests."""
-    NONE        = "none"
+
+    NONE = "none"
     EXPONENTIAL = "exponential"
-    LINEAR      = "linear"
+    LINEAR = "linear"
 
 
 @dataclass
@@ -36,4 +37,8 @@ class ArgosConfig:
     flush_interval: float = 1.0
     batch_size: int = 50
     blocklist_cache_ttl: float = 60.0
+    blocklist_cache_max_entries: int = 10_000
     spec_cache_ttl: float = 3600.0
+    # Eagerly fetch the OpenAPI spec / detect the environment at construction
+    # time, on a background thread. Disable for offline or deterministic use.
+    auto_bootstrap: bool = True
