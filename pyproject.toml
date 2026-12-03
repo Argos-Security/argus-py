@@ -4,17 +4,17 @@ build-backend = "hatchling.build"
 
 [project]
 name = "argos-python"
-version = "1.3.0"
-description = "argos Security SDK for Python"
+dynamic = ["version"]
+description = "Argos Security SDK for Python: real-time threat detection, blocklists, and framework middleware"
 readme = "README.md"
 requires-python = ">=3.9"
-license = {text = "MIT"}
+license = {file = "LICENSE"}
 authors = [
-    {name = "argos Team", email = "team@tachyonix.net"}
+    {name = "Argos Team", email = "team@tachyonix.net"}
 ]
 keywords = ["security", "sdk", "middleware", "fraud-detection", "threat-detection"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
@@ -22,18 +22,49 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
 ]
 
-dependencies = [
-    "jsonschema>=4.25.1",
-]
+# The core SDK has no third-party runtime dependencies. `jsonschema` is
+# optional and only enriches local OpenAPI body validation.
+dependencies = []
 
 [project.optional-dependencies]
-fastapi = ["fastapi>=0.100.0", "starlette>=0.27.0"]
+validation = ["jsonschema>=4.25.1"]
+fastapi = ["fastapi>=0.100.0", "starlette>=0.27.0", "httpx>=0.24"]
 flask = ["flask>=2.0.0"]
 django = ["django>=3.0.0"]
-dev = ["pytest>=7.0.0", "pytest-asyncio>=0.21.0", "ruff>=0.1.0", "httpx"]
-all = ["fastapi>=0.100.0", "starlette>=0.27.0", "flask>=2.0.0", "django>=3.0.0"]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-asyncio>=0.21.0",
+    "ruff>=0.1.0",
+    "mypy>=1.8",
+    "httpx>=0.24",
+    "uvicorn>=0.20",
+    "build>=1.0",
+    "twine>=5.0",
+]
+all = [
+    "jsonschema>=4.25.1",
+    "fastapi>=0.100.0",
+    "starlette>=0.27.0",
+    "httpx>=0.24",
+    "flask>=2.0.0",
+    "django>=3.0.0",
+    "uvicorn>=0.20",
+]
+
+[project.urls]
+Homepage = "https://github.com/Argos-Security/argus-py"
+Documentation = "https://docs.argos.dev"
+Source = "https://github.com/Argos-Security/argus-py"
+Changelog = "https://github.com/Argos-Security/argus-py/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Argos-Security/argus-py/issues"
+
+[tool.hatch.version]
+path = "src/argos/_version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/argos"]
@@ -43,9 +74,25 @@ line-length = 100
 target-version = "py39"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "N", "UP", "B", "C4"]
-ignore = ["E501"]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM"]
+ignore = ["E501", "UP045"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/argos/__init__.py" = ["E402"]
+"tests/*" = ["B011", "SIM117"]
+"benchmarks/*" = ["E402"]
+
+[tool.mypy]
+python_version = "3.10"
+packages = ["argos"]
+strict = false
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+filterwarnings = ["error::DeprecationWarning:argos.*"]

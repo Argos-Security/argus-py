@@ -2,65 +2,139 @@ name: CI
 
 on:
   push:
-    branches: [ main  ]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  unit:
-    name: Unit tests
+  lint:
+    name: Lint + types
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
           cache: pip
-      - name: Install + pytest
+      - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e .[all] pytest
-          pytest -q
+          pip install -e ".[dev,all]"
+      - name: Ruff
+        run: |
+          ruff check src tests benchmarks
+          ruff format --check src tests benchmarks
+      - name: Mypy
+        run: mypy
+
+  test:
+    name: Tests · Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install (core + optional extras)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[all]" pytest pytest-asyncio
+      - name: Unit + contract tests
+        run: pytest -q
 
   integration:
     name: Integration · ${{ matrix.framework }}
     runs-on: ubuntu-latest
-    needs: unit
+    needs: test
     strategy:
       fail-fast: false
       matrix:
         include:
           - framework: fastapi
             port: 18301
-            boot: 'uvicorn --app-dir test-apps/fastapi app:app --port 18301'
+            boot: "uvicorn --app-dir test-apps/fastapi app:app --port 18301"
           - framework: flask
             port: 18302
-            boot: 'cd test-apps/flask && PORT=18302 python app.py'
+            boot: "cd test-apps/flask && PORT=18302 python app.py"
           - framework: starlette
             port: 18303
-            boot: 'uvicorn --app-dir test-apps/starlette app:app --port 18303'
+            boot: "uvicorn --app-dir test-apps/starlette app:app --port 18303"
     env:
-      ARGOS_API_KEY: ${{ secrets.ARGOS_TEST_API_KEY }}
+      ARGOS_API_KEY: test-key
+      ARGOS_ENVIRONMENT_ID: 11111111-1111-1111-1111-111111111111
+      ARGOS_BASE_URL: http://127.0.0.1:19090
+      FAKE_ARGOS_PORT: "19090"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-      - name: Install SDK + framework
+          python-version: "3.12"
+          cache: pip
+      - name: Install
         run: |
-          pip install -e .[all] fastapi uvicorn flask starlette
-      - name: Boot + smoke + block
+          python -m pip install --upgrade pip
+          pip install -e ".[all]" uvicorn
+      - name: Start fake Argos API
+        run: |
+          python test-apps/fake_argos.py > /tmp/fake-argos.log 2>&1 &
+          echo $! > /tmp/fake-argos.pid
+          for _ in $(seq 1 40); do
+            curl -fsS http://127.0.0.1:19090/health >/dev/null && break
+            sleep 0.25
+          done
+          curl -fsS http://127.0.0.1:19090/health
+      - name: Boot app
         run: |
           ${{ matrix.boot }} > /tmp/app.log 2>&1 &
-          PID=$!
-          for _ in $(seq 1 60); do
-            ss -ltn 2>/dev/null | grep -q ":${{ matrix.port }}" && break
-            sleep 0.5
+          echo $! > /tmp/app.pid
+          for _ in $(seq 1 80); do
+            curl -fsS "http://127.0.0.1:${{ matrix.port }}/" >/dev/null && break
+            sleep 0.25
           done
-          sleep 4
-          bash test-apps/_scripts/smoke.sh ${{ matrix.port }} "py/${{ matrix.framework }}"
-          if [[ -n "${ARGOS_API_KEY:-}" ]]; then
-            bash test-apps/_scripts/block-fresh.sh ${{ matrix.port }} "py/${{ matrix.framework }}"
-          fi
-          kill $PID 2>/dev/null || true
-          tail -20 /tmp/app.log
+      - name: Smoke + block + spec validation
+        run: |
+          bash test-apps/_scripts/smoke.sh "${{ matrix.port }}" "py/${{ matrix.framework }}"
+          bash test-apps/_scripts/block-fresh.sh "${{ matrix.port }}" "py/${{ matrix.framework }}"
+          bash test-apps/_scripts/spec-probe.sh /tmp/app.log "py/${{ matrix.framework }}"
+      - name: Logs
+        if: always()
+        run: |
+          echo "--- app ---"; tail -50 /tmp/app.log || true
+          echo "--- fake argos ---"; tail -20 /tmp/fake-argos.log || true
+      - name: Cleanup
+        if: always()
+        run: |
+          kill "$(cat /tmp/app.pid 2>/dev/null)" 2>/dev/null || true
+          kill "$(cat /tmp/fake-argos.pid 2>/dev/null)" 2>/dev/null || true
+
+  build:
+    name: Build package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+          twine check dist/*
+      - name: Install the wheel in a clean venv and import it
+        run: |
+          python -m venv /tmp/wheel-check
+          /tmp/wheel-check/bin/pip install dist/*.whl
+          /tmp/wheel-check/bin/python -c "import argos, argos.middleware.base; print(argos.__version__)"
+          /tmp/wheel-check/bin/python -c "import argos; assert argos.__version__"
