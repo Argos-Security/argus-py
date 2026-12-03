@@ -1,12 +1,12 @@
 """Event payload builder — used by every framework middleware adapter
 to produce a consistent `{payload, metadata}` packet."""
 
+import contextlib
 import json
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Callable, Optional
-
 
 logger = logging.getLogger("argos.payload")
 
@@ -22,19 +22,19 @@ class EventPayloadBuilder:
 
     def build_packet(
         self,
-        method:           str,
-        path:             str,
-        query:            Any,
-        user_id:          Optional[str],
-        client_ip:        str,
-        user_agent:       str,
-        source:           str,
-        environment_id:   Optional[str] = None,
-        body:             Optional[str] = None,
-        headers:          Optional[dict] = None,
-        extra_metadata:   Optional[dict] = None,
+        method: str,
+        path: str,
+        query: Any,
+        user_id: Optional[str],
+        client_ip: str,
+        user_agent: str,
+        source: str,
+        environment_id: Optional[str] = None,
+        body: Optional[str] = None,
+        headers: Optional[dict] = None,
+        extra_metadata: Optional[dict] = None,
         resource_pattern: Optional[str] = None,
-        resource_ids:     Optional[dict] = None,
+        resource_ids: Optional[dict] = None,
     ) -> dict:
         headers = headers or {}
         is_ajax = headers.get("X-Requested-With") == "XMLHttpRequest"
@@ -47,18 +47,18 @@ class EventPayloadBuilder:
             content_length = 0
 
         event: dict[str, Any] = {
-            "type":      "http_request",
-            "method":    method.upper(),
-            "path":      path,
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "type": "http_request",
+            "method": method.upper(),
+            "path": path,
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
         if resource_pattern:
             event["pattern"] = resource_pattern
 
         actor: dict[str, Any] = {
             "user_id": user_id or "anonymous",
-            "ip":      client_ip,
-            "ua":      user_agent,
+            "ip": client_ip,
+            "ua": user_agent,
         }
         if resource_ids:
             actor["resource_ids"] = resource_ids
@@ -67,10 +67,10 @@ class EventPayloadBuilder:
             "event": event,
             "actor": actor,
             "data": {
-                "headers":        headers,
-                "query":          query if isinstance(query, dict) else {},
+                "headers": headers,
+                "query": query if isinstance(query, dict) else {},
                 "content_length": content_length,
-                "is_ajax":        is_ajax,
+                "is_ajax": is_ajax,
             },
         }
 
@@ -78,15 +78,13 @@ class EventPayloadBuilder:
             payload["data"]["body"] = body
             content_type = headers.get("Content-Type", "") if isinstance(headers, dict) else ""
             if "application/json" in content_type:
-                try:
+                with contextlib.suppress(json.JSONDecodeError, TypeError):
                     payload["data"]["json"] = json.loads(body)
-                except (json.JSONDecodeError, TypeError):
-                    pass
 
         metadata: dict[str, Any] = {
-            "source":          source,
-            "client_ip":       client_ip,
-            "schema_version":  "2",
+            "source": source,
+            "client_ip": client_ip,
+            "schema_version": "2",
         }
         if environment_id:
             metadata["env_id"] = environment_id

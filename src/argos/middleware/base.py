@@ -1,13 +1,12 @@
 """Argos SDK - Base Middleware"""
 
-import asyncio
 import logging
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from ..composition import ArgosClient
-from ..utils import ArgosError, EventPayloadBuilder
 from ..domain.models import Decision
+from ..utils import EventPayloadBuilder
 
 logger = logging.getLogger("argos.middleware")
 
@@ -32,6 +31,17 @@ class MiddlewareConfig:
         self.custom_payload_builder = custom_payload_builder
 
 
+def _query_to_dict(query: Any) -> dict[str, str]:
+    """Normalize a raw query string (or mapping) into a flat dict."""
+    if isinstance(query, dict):
+        return {str(k): str(v) for k, v in query.items()}
+    if isinstance(query, str) and query:
+        from urllib.parse import parse_qsl
+
+        return dict(parse_qsl(query, keep_blank_values=True))
+    return {}
+
+
 class BaseMiddleware(ABC):
     """Base class for Argos middleware."""
 
@@ -46,7 +56,7 @@ class BaseMiddleware(ABC):
         )
 
     @abstractmethod
-    def get_request_data(self, request: Any) -> dict:
+    def get_request_data(self, request: Any) -> Any:
         """Extract relevant data from the request."""
         pass
 
@@ -62,10 +72,7 @@ class BaseMiddleware(ABC):
 
     def should_skip(self, path: str) -> bool:
         """Check if path should be skipped."""
-        for exclude in self.config.exclude_paths:
-            if path.startswith(exclude):
-                return True
-        return False
+        return any(path.startswith(exclude) for exclude in self.config.exclude_paths)
 
     async def build_packet(self, request: Any, source: str) -> dict:
         """Build the full event packet from request — async path.
@@ -87,6 +94,7 @@ class BaseMiddleware(ABC):
         ``get_request_data`` to be synchronous."""
         data = self.get_request_data(request)
         import inspect
+
         if inspect.iscoroutine(data):
             raise RuntimeError(
                 "build_packet_sync called but get_request_data returned a coroutine. "
@@ -101,7 +109,7 @@ class BaseMiddleware(ABC):
         return self._payload_builder.build_packet(
             method=data.get("method", "request"),
             path=data.get("path", ""),
-            query=data.get("query", ""),
+            query=_query_to_dict(data.get("query")),
             user_id=user_id,
             client_ip=client_ip,
             user_agent=data.get("user_agent", ""),
@@ -123,7 +131,7 @@ class BaseMiddleware(ABC):
 
             if event.signal == "BLOCK":
                 reason = event.decision.get("reason") if event.decision else "blocked"
-                return Decision(verdict="block", reason=reason)
+                return Decision(verdict="block", reason=str(reason))
 
             return Decision(verdict="allow", reason="ok")
         except Exception as e:
@@ -164,29 +172,46 @@ class BaseMiddleware(ABC):
             return False, ""
 
 
-def create_middleware(client: ArgosClient, mode: str = "async", **kwargs):
-    """Create an Argos middleware function."""
+def create_middleware(
+    client: ArgosClient, mode: str = "async", app: Any = None, **kwargs: Any
+) -> Any:
+    """Create middleware for the first installed framework.
+
+    FastAPI and Starlette middleware need the ASGI ``app`` at construction
+    time; pass it as ``app=``. Flask needs its app too and can be constructed
+    from ``app``. Django's middleware takes ``get_response`` instead, so it is
+    always wired manually in ``settings.MIDDLEWARE``.
+    """
+    config = MiddlewareConfig(mode=mode, **kwargs)
+
     try:
         from .fastapi import FastAPIMiddleware
 
-        return FastAPIMiddleware(client, MiddlewareConfig(mode=mode, **kwargs))
+        if app is None:
+            raise ValueError("app=<FastAPI instance> is required for FastAPI middleware")
+        return FastAPIMiddleware(app, client, config)
     except ImportError:
         pass
 
     try:
         from .starlette import StarletteMiddleware
 
-        return StarletteMiddleware(client, MiddlewareConfig(mode=mode, **kwargs))
+        if app is None:
+            raise ValueError("app=<Starlette instance> is required for Starlette middleware")
+        return StarletteMiddleware(app, client, config)
     except ImportError:
         pass
 
     try:
         from .flask import FlaskMiddleware
 
-        return FlaskMiddleware(client, MiddlewareConfig(mode=mode, **kwargs))
+        if app is None:
+            raise ValueError("app=<Flask instance> is required for Flask middleware")
+        return FlaskMiddleware(app, client, config)
     except ImportError:
         pass
 
     raise ImportError(
-        "No compatible framework detected. Install with: pip install argos[fastapi] or argos[flask]"
+        "No installed ASGI/WSGI framework found. Install argos-python[fastapi], "
+        "[flask], or wire argos.middleware.django.DjangoMiddleware manually."
     )

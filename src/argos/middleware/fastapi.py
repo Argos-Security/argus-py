@@ -1,15 +1,15 @@
 """Argos SDK - FastAPI Middleware"""
 
+import json
 import logging
 from typing import Any, Optional
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from .base import BaseMiddleware, MiddlewareConfig
 from ..composition import ArgosClient
-from ..utils import extract_client_ip, EventPayloadBuilder
-from ..domain.models import Decision
+from ..utils import extract_client_ip
+from .base import BaseMiddleware, MiddlewareConfig
 
 logger = logging.getLogger("argos.middleware.fastapi")
 
@@ -23,7 +23,7 @@ class FastAPIMiddleware(BaseHTTPMiddleware, BaseMiddleware):
 
     async def get_request_data(self, request: Request) -> dict:
         """Extract data from FastAPI request."""
-        data = {
+        data: dict[str, Any] = {
             "method": request.method,
             "path": request.url.path,
             "query": str(request.url.query),
@@ -36,8 +36,10 @@ class FastAPIMiddleware(BaseHTTPMiddleware, BaseMiddleware):
                 body = await request.body()
                 if body:
                     data["body"] = body.decode("utf-8", errors="replace")
+
                     async def receive():
                         return {"type": "http.request", "body": body}
+
                     request._receive = receive
             except Exception as e:
                 logger.error(f"[Argos] Error extracting body: {e}")
@@ -54,7 +56,7 @@ class FastAPIMiddleware(BaseHTTPMiddleware, BaseMiddleware):
             direct_ip,
             request.headers.get("X-Forwarded-For"),
             request.headers.get("X-Real-IP"),
-            self.client.config.trusted_proxies
+            self.client.config.trusted_proxies,
         )
 
     def get_user_id(self, request: Request) -> Optional[str]:
@@ -79,22 +81,24 @@ class FastAPIMiddleware(BaseHTTPMiddleware, BaseMiddleware):
         blocked, reason = await self.check_blocklist(request)
         if blocked:
             return Response(
-                content='{"error": "blocked", "reason": "IP blocked by Argos: ' + reason + '"}',
+                content=json.dumps(
+                    {"error": "blocked", "reason": "IP blocked by Argos: " + reason}
+                ),
                 status_code=403,
                 media_type="application/json",
-                headers={"X-Argos-Verdict": "block", "X-Argos-Reason": "ip_blocked:" + reason},
+                headers={"X-Argos-Verdict": "block", "X-Argos-Reason": "ip_blocked"},
             )
 
         decision = await self.process(request, source="middleware-fastapi")
 
         if decision.verdict.lower() == "block" and self.config.mode == "sync":
             return Response(
-                content='{"error": "blocked", "reason": "' + decision.reason + '"}',
+                content=json.dumps({"error": "blocked", "reason": decision.reason}),
                 status_code=403,
                 media_type="application/json",
                 headers={
                     "X-Argos-Verdict": "block",
-                    "X-Argos-Reason":  decision.reason,
+                    "X-Argos-Reason": decision.reason.replace("\n", " ").replace("\r", " "),
                 },
             )
 

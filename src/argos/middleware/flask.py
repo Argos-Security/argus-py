@@ -3,10 +3,9 @@
 import logging
 from typing import Any, Optional
 
-from .base import BaseMiddleware, MiddlewareConfig
 from ..composition import ArgosClient
-from ..utils import extract_client_ip, EventPayloadBuilder
-from ..domain.models import Decision
+from ..domain.models import Decision, Verdict
+from .base import BaseMiddleware, MiddlewareConfig
 
 logger = logging.getLogger("argos.middleware.flask")
 
@@ -39,6 +38,7 @@ class FlaskMiddleware(BaseMiddleware):
                 data["json"] = request.json
             elif request.form:
                 import urllib.parse
+
                 data["body"] = urllib.parse.urlencode(request.form)
             elif request.data:
                 data["body"] = request.data.decode("utf-8", errors="replace")
@@ -57,7 +57,7 @@ class FlaskMiddleware(BaseMiddleware):
             direct_ip,
             request.headers.get("X-Forwarded-For"),
             request.headers.get("X-Real-IP"),
-            self.client.config.trusted_proxies
+            self.client.config.trusted_proxies,
         )
 
     def get_user_id(self, request) -> Optional[str]:
@@ -76,15 +76,16 @@ class FlaskMiddleware(BaseMiddleware):
 
     def _before_request(self):
         """Process request before it reaches the route handler."""
-        from flask import request, g, make_response
-        import asyncio
+
+        from flask import g, make_response, request
 
         if self.should_skip(request.path):
+            g.argos_skipped = True
             return None
 
         # Flask is sync, so we need to run async code in a loop or use sync methods
         # ArgosClient has sync methods like ingest and queue_event
-        
+
         client_ip = self.get_client_ip(request)
         if client_ip and client_ip != "unknown":
             try:
@@ -101,7 +102,7 @@ class FlaskMiddleware(BaseMiddleware):
         # Build packet using the sync builder — Flask handlers are sync, so
         # we MUST NOT call the coroutine-returning build_packet here.
         packet = self.build_packet_sync(request, source="middleware-flask")
-        
+
         if self.config.mode == "sync":
             try:
                 event = self.client.ingest(
@@ -109,10 +110,13 @@ class FlaskMiddleware(BaseMiddleware):
                     metadata=packet["metadata"],
                 )
                 signal = event.signal or "ALLOW"
-                decision = Decision(verdict=signal, reason="ingest_response")
+                decision = Decision(
+                    verdict="block" if Verdict.is_block(signal) else "allow",
+                    reason="ingest_response",
+                )
                 g.argos_decision = decision
 
-                if signal == "BLOCK":
+                if decision.is_blocked:
                     return {"error": "blocked", "reason": decision.reason}, 403
             except Exception as e:
                 logger.error(f"Error processing request: {e}")
@@ -131,6 +135,8 @@ class FlaskMiddleware(BaseMiddleware):
         """Add Argos headers to response."""
         from flask import g
 
+        if getattr(g, "argos_skipped", False):
+            return response
         if hasattr(g, "argos_decision"):
             decision = g.argos_decision
             response.headers["X-Argos-Verdict"] = decision.verdict

@@ -1,12 +1,11 @@
 """Argos SDK - Django Middleware"""
 
 import logging
-from typing import Any, Optional
+from typing import Optional
 
-from .base import MiddlewareConfig
-from ..composition import ArgosClient
-from ..utils import extract_client_ip, EventPayloadBuilder
 from ..domain.models import Decision
+from ..utils import EventPayloadBuilder
+from .base import MiddlewareConfig
 
 logger = logging.getLogger("argos.middleware.django")
 
@@ -83,10 +82,13 @@ class DjangoMiddleware:
                 if blocked:
                     from django.http import JsonResponse
 
-                    return JsonResponse(
+                    resp = JsonResponse(
                         {"error": "blocked", "reason": f"IP blocked by Argos: {reason}"},
                         status=403,
                     )
+                    resp["X-Argos-Verdict"] = "block"
+                    resp["X-Argos-Reason"] = "ip_blocked"
+                    return resp
             except Exception as e:
                 logger.error(f"Error checking blocklist: {e}")
 
@@ -114,10 +116,13 @@ class DjangoMiddleware:
                 if decision.verdict.lower() == "block":
                     from django.http import JsonResponse
 
-                    return JsonResponse(
+                    resp = JsonResponse(
                         {"error": "blocked", "reason": decision.reason},
                         status=403,
                     )
+                    resp["X-Argos-Verdict"] = "block"
+                    resp["X-Argos-Reason"] = decision.reason
+                    return resp
             except Exception as e:
                 logger.error(f"Error processing request: {e}")
         else:
@@ -148,10 +153,7 @@ class DjangoMiddleware:
 
     def should_skip(self, path: str) -> bool:
         """Check if path should be skipped."""
-        for exclude in self.config.exclude_paths:
-            if path.startswith(exclude):
-                return True
-        return False
+        return any(path.startswith(exclude) for exclude in self.config.exclude_paths)
 
     def build_payload(self, request) -> dict:
         """Build the event payload from Django request."""
@@ -186,7 +188,7 @@ class DjangoMiddleware:
             direct_ip,
             request.META.get("HTTP_X_FORWARDED_FOR"),
             request.META.get("HTTP_X_REAL_IP"),
-            self.client.config.trusted_proxies
+            self.client.config.trusted_proxies,
         )
 
     def get_user_id(self, request) -> Optional[str]:
