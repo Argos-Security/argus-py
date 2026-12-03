@@ -1,25 +1,27 @@
 import ipaddress
-from typing import Optional, List, Union
+from typing import Optional
+
 
 def is_ip_in_cidr(ip_str: str, cidr_str: str) -> bool:
     try:
         ip = ipaddress.ip_address(ip_str)
-        if '/' not in cidr_str:
+        if "/" not in cidr_str:
             return ip == ipaddress.ip_address(cidr_str)
         network = ipaddress.ip_network(cidr_str, strict=False)
         return ip in network
     except ValueError:
         return False
 
+
 def extract_client_ip(
-    direct_ip: str, 
-    x_forwarded_for: Optional[str] = None, 
-    x_real_ip: Optional[str] = None, 
-    trusted_proxies: Optional[List[str]] = None
+    direct_ip: str,
+    x_forwarded_for: Optional[str] = None,
+    x_real_ip: Optional[str] = None,
+    trusted_proxies: Optional[list[str]] = None,
 ) -> str:
     if not direct_ip:
         direct_ip = "unknown"
-        
+
     if not trusted_proxies:
         return direct_ip
 
@@ -28,12 +30,12 @@ def extract_client_ip(
         if is_ip_in_cidr(direct_ip, cidr):
             is_trusted = True
             break
-            
+
     if not is_trusted:
         return direct_ip
 
     if x_forwarded_for:
-        parts = [p.strip() for p in x_forwarded_for.split(',')]
+        parts = [p.strip() for p in x_forwarded_for.split(",")]
         for part in parts:
             if not part:
                 continue
@@ -42,7 +44,7 @@ def extract_client_ip(
                 if is_ip_in_cidr(part, cidr):
                     part_trusted = True
                     break
-            
+
             if not part_trusted:
                 try:
                     ipaddress.ip_address(part)
