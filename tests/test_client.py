@@ -1,182 +1,196 @@
-"""Tests for the refactored (Hexagonal) Argos Python SDK.
+"""Configuration, models, and public-surface tests."""
 
-Targets the public surface + ports — no patches of private internals.
-"""
+from __future__ import annotations
 
-from typing import Optional
+import inspect
 
 import pytest
+from conftest import InMemoryTransport, StubSpecSource, make_client
 
+import argos
 from argos import (
-    ArgosClient, ArgosConfig, Decision, Event, RetryStrategy,
-    CircuitBreaker, CircuitBreakerConfig, RetryCalculator, RetryConfig,
-    SpecValidationService, NullDiagnostics,
+    ArgosClient,
+    ArgosConfig,
+    BlocklistEntry,
+    BlockStatus,
+    Decision,
+    Event,
+    InvalidVerdictError,
+    NullDiagnostics,
+    Verdict,
+    normalize_event_response,
 )
-from argos.ports.outbound.spec_source import SpecSource
-from argos.ports.outbound.transport   import ArgosTransport, TransportRequest, TransportResponse
+from argos.ports.outbound.transport import TransportRequest, TransportResponse
 
-
-# ─── Stub ports ──────────────────────────────────────────────────────────
-
-class InMemoryTransport(ArgosTransport):
-    """Records sent requests; canned responses keyed by endpoint substring."""
-
-    def __init__(self, responses: Optional[dict[str, TransportResponse]] = None):
-        self.sent: list[TransportRequest] = []
-        self.responses = responses or {}
-
-    def send(self, request: TransportRequest) -> TransportResponse:
-        self.sent.append(request)
-        for key, res in self.responses.items():
-            if key in request.endpoint:
-                return res
-        return TransportResponse(status=200, body='{}')
-
-
-class StubSpecSource(SpecSource):
-    def __init__(self, payload: Optional[str] = None):
-        self.payload = payload
-
-    def fetch(self):
-        return self.payload
-
-
-def _make_client(transport: ArgosTransport, *, env_id: str = "00000000-0000-0000-0000-000000000000", **cfg) -> ArgosClient:
-    """ArgosClient with a stub transport — bypasses HTTP entirely."""
-    config = ArgosConfig(api_key="test_key", environment_id=env_id, sync_mode=True, **cfg)
-    return ArgosClient(
-        config,
-        transport=transport,
-        spec_source=StubSpecSource(None),  # spec stays unloaded; validation skipped
-        diagnostics=NullDiagnostics(),
-    )
-
-
-# ─── Tests ───────────────────────────────────────────────────────────────
 
 class TestArgosConfig:
-    def test_config_from_string(self):
-        config = ArgosConfig(api_key="test_key")
-        assert config.api_key == "test_key"
-        assert config.base_url == "https://api.argossecops.com"
+    def test_api_key(self):
+        assert ArgosConfig(api_key="test_key").api_key == "test_key"
 
-    def test_config_from_dict(self):
+    def test_default_values(self):
+        config = ArgosConfig(api_key="k")
+        assert config.max_retries == 3
+        assert config.circuit_breaker_threshold == 5
+        assert config.batch_size == 50
+        assert config.blocklist_cache_ttl == 60.0
+        assert config.auto_bootstrap is True
+
+    def test_from_string(self):
+        client = make_client(InMemoryTransport())
+        assert client.config.api_key == "test_key"
+        assert client.config.base_url == "https://api.argossecops.com"
+
+    def test_from_dict(self):
         client = ArgosClient(
-            {"api_key": "test_key", "base_url": "http://custom", "environment_id": "00000000-0000-0000-0000-000000000000"},
+            {
+                "api_key": "test_key",
+                "base_url": "http://custom",
+                "environment_id": "11111111-1111-1111-1111-111111111111",
+                "sync_mode": True,
+                "auto_bootstrap": False,
+            },
             transport=InMemoryTransport(),
             spec_source=StubSpecSource(None),
             diagnostics=NullDiagnostics(),
         )
-        assert client.config.api_key  == "test_key"
+        assert client.config.api_key == "test_key"
         assert client.config.base_url == "http://custom"
+
+    def test_create_client_accepts_kwargs_and_does_not_fetch_when_disabled(self):
+        transport = InMemoryTransport()
+        client = ArgosClient(
+            ArgosConfig(
+                api_key="k",
+                auto_bootstrap=False,
+                sync_mode=True,
+                environment_id="11111111-1111-1111-1111-111111111111",
+            ),
+            transport=transport,
+            spec_source=StubSpecSource(None),
+            diagnostics=NullDiagnostics(),
+        )
+        assert transport.sent == []
+        client.close()
+
+
+class TestVersion:
+    def test_version_is_single_sourced(self):
+        assert argos.__version__ == "1.4.0"
+
+    def test_user_agent_uses_version(self):
+        from argos.adapters.http.transport import UrllibArgosTransport
+        from argos.domain.resilience import CircuitBreaker
+
+        cfg = ArgosConfig(api_key="k")
+        t = UrllibArgosTransport(cfg, CircuitBreaker(), lambda: "")
+        assert t._build_headers({})["User-Agent"] == f"Argos-Python-SDK/{argos.__version__}"
 
 
 class TestDecision:
-    def test_decision_allowed(self):
+    def test_allowed(self):
         d = Decision(verdict="Allow", reason="No policy matched")
         assert d.is_allowed and not d.is_blocked
 
-    def test_decision_blocked(self):
+    def test_blocked(self):
         d = Decision(verdict="Block", reason="Matched policy")
         assert d.is_blocked and not d.is_allowed
 
-    def test_decision_pending(self):
-        d = Decision(verdict="Pending")
-        assert d.is_pending
+    def test_pending(self):
+        assert Decision(verdict="Pending").is_pending
+
+    def test_invalid_verdict(self):
+        with pytest.raises(InvalidVerdictError):
+            Decision(verdict="nope")
+
+    def test_to_dict(self):
+        assert Decision("allow", "ok").to_dict() == {"verdict": "allow", "reason": "ok"}
 
 
 class TestEvent:
-    def test_event_creation(self):
-        e = Event(id="evt_1", signal="ALLOW")
+    def test_aliases(self):
+        e = Event(id="evt_1", signal="allow")
         assert e.id == "evt_1"
         assert e.event_id == "evt_1"
-        assert e.signal == "ALLOW"
+        assert e.verdict == "allow"
+
+    def test_normalize_full_response(self):
+        event = normalize_event_response(
+            {
+                "eventID": "e1",
+                "verdict": "block",
+                "sessionID": "s1",
+                "environmentID": "env",
+                "anomalyScore": 0.93,
+                "payload": {"event_type": "login"},
+                "decision": {"reason": "xss"},
+            }
+        )
+        assert event.id == "e1"
+        assert event.signal == "BLOCK"
+        assert event.session_id == "s1"
+        assert event.environment_id == "env"
+        assert event.anomaly_score == 0.93
+        assert event.event_type == "login"
+        assert event.to_dict()["signal"] == "BLOCK"
+
+    def test_normalize_non_dict_is_empty_event(self):
+        assert normalize_event_response("nope").id is None  # type: ignore[arg-type]
 
 
-class TestRetryLogic:
-    def test_calculate_delay_exponential(self):
-        rc = RetryCalculator(RetryConfig(
-            strategy=RetryStrategy.EXPONENTIAL,
-            base_delay=0.1, max_delay=10.0, jitter=False,
-        ))
-        # attempt 1: 0.1 * 2^0 = 0.1
-        # attempt 2: 0.1 * 2^1 = 0.2
-        # attempt 3: 0.1 * 2^2 = 0.4
-        assert rc.calculate_delay(1) == pytest.approx(0.1)
-        assert rc.calculate_delay(2) == pytest.approx(0.2)
-        assert rc.calculate_delay(3) == pytest.approx(0.4)
+class TestVerdict:
+    @pytest.mark.parametrize("raw", ["BLOCK", "block", "Block"])
+    def test_is_block_case_insensitive(self, raw):
+        assert Verdict.is_block(raw)
+
+    @pytest.mark.parametrize("raw", [None, "", "ALLOW", "FLAG"])
+    def test_is_block_false(self, raw):
+        assert not Verdict.is_block(raw)
 
 
-class TestCircuitBreaker:
-    def test_circuit_breaker_opens_at_threshold(self):
-        cb = CircuitBreaker(config=CircuitBreakerConfig(threshold=3, timeout=60.0))
-        cb.record_failure()
-        cb.record_failure()
-        assert not cb.is_open()
-        cb.record_failure()
-        assert cb.is_open()
+class TestBlocklistModels:
+    def test_entry(self):
+        e = BlocklistEntry(id="1", type="ip", value="1.2.3.4")
+        assert e.is_ip and not e.is_user
+        assert e.to_dict()["value"] == "1.2.3.4"
 
-    def test_breaker_blocks_ingest(self):
-        # Force breaker open before ingest
-        t = InMemoryTransport()
-        client = _make_client(t, circuit_breaker_threshold=1)
-        # Trigger a failure via 500 response
-        t.responses = {"/api/v1/admin/blocklist/ip/check": TransportResponse(500, '{}')}
-        # Hammer breaker into open state by failing one query under threshold=1
-        # (Easier: just call breaker via a fresh check_access)
-        client.is_blocked("203.0.113.1")  # records failure path
-        # Now any ingest should raise circuit-open
-        # (NOTE: only valid if breaker is actually open — depends on retry count)
+    def test_status(self):
+        s = BlockStatus(ip_blocked=True, ip_reason="x")
+        assert s.to_dict()["ip_reason"] == "x"
 
 
-class TestQueueOperations:
-    def test_queue_full(self):
-        t = InMemoryTransport()
-        client = _make_client(t, queue_size=2)
-        client.queue_event({"event": 1})
-        client.queue_event({"event": 2})
-        client.queue_event({"event": 3})  # drops oldest
-        # We can't directly peek at the queue internals, but flushing it
-        # should send 2 events not 3:
-        client.flush_queue()
-        # the batch endpoint receives exactly 2 events
-        batch_req = next((r for r in t.sent if r.endpoint.endswith("/ingest/batch")), None)
-        # depending on flush impl: 2 items sent as a batch
-        if batch_req:
-            assert len(batch_req.body["events"]) == 2
+class TestPublicSurface:
+    def test_exports_are_importable(self):
+        for name in argos.__all__:
+            assert hasattr(argos, name), name
 
+    def test_async_shims_exist(self):
+        for name in ("aingest", "aqueue_event", "ais_blocked", "ahealth_check"):
+            assert inspect.iscoroutinefunction(getattr(ArgosClient, name))
 
-class TestBlocklistCache:
-    def test_is_blocked_uses_cache(self):
-        t = InMemoryTransport({
-            "/api/v1/admin/blocklist/ip/check": TransportResponse(
-                200, '{"blocked": true, "reason": "test"}',
-            ),
-        })
-        client = _make_client(t, blocklist_cache_ttl=1.0)
+    def test_create_middleware_rejects_without_framework(self, monkeypatch):
+        import builtins
 
-        # First call → makes a transport request
-        blocked1, _ = client.is_blocked("1.2.3.4")
-        assert blocked1 is True
-        n_after_first = sum(1 for r in t.sent if "/ip/check" in r.endpoint)
-        assert n_after_first == 1
+        import argos.middleware.base as base
 
-        # Second call → cache hit (no new transport request)
-        blocked2, _ = client.is_blocked("1.2.3.4")
-        assert blocked2 is True
-        n_after_second = sum(1 for r in t.sent if "/ip/check" in r.endpoint)
-        assert n_after_second == 1
+        real_import = builtins.__import__
 
-        # Different IP → new request
-        client.is_blocked("5.6.7.8")
-        n_after_third = sum(1 for r in t.sent if "/ip/check" in r.endpoint)
-        assert n_after_third == 2
+        def deny(name, *a, **kw):
+            if name.startswith(("fastapi", "starlette", "flask")):
+                raise ImportError(name)
+            return real_import(name, *a, **kw)
 
+        monkeypatch.setattr(builtins, "__import__", deny)
+        with pytest.raises(ImportError):
+            base.create_middleware(make_client(InMemoryTransport()), mode="async")
 
-class TestSpecValidationService:
-    def test_validator_skips_when_no_spec_loaded(self):
-        svc = SpecValidationService(StubSpecSource(None), ttl=3600, diagnostics=NullDiagnostics())
-        svc.initialize()
-        assert not svc.is_loaded
-        # validate returns None — caller treats as "skipped"
-        assert svc.validate("GET", "/api/todos") is None
+    def test_client_repr(self):
+        client = make_client(InMemoryTransport())
+        assert "ArgosClient" in repr(client)
+
+    def test_transport_response_success(self):
+        assert TransportResponse(200, "{}").is_success
+        assert not TransportResponse(500, "{}").is_success
+
+    def test_transport_request_defaults(self):
+        req = TransportRequest(method="GET", endpoint="/x")
+        assert req.body is None and req.query is None and req.extra_headers == {}
