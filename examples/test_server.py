@@ -9,7 +9,7 @@ Usage:
     2. Run: python test_server.py
     3. Test with curl (see below)
 
-API Key: argos_env_abe8c6e7542cf37b156cbca333c1d190f11bedd031e567aa0bbf091718d0526c
+API Key: read from ARGOS_API_KEY
 """
 
 import sys
@@ -27,13 +27,15 @@ from argos.middleware.fastapi import FastAPIMiddleware
 from argos.middleware.base import MiddlewareConfig
 
 # Configuration
-JIDAR_API_KEY = "argos_env_abe8c6e7542cf37b156cbca333c1d190f11bedd031e567aa0bbf091718d0526c"
-JIDAR_BASE_URL = "http://api.argossecops.com"
+JIDAR_API_KEY = os.environ.get("ARGOS_API_KEY", "")
+JIDAR_BASE_URL = os.environ.get("ARGOS_BASE_URL", "http://127.0.0.1:19090")
+JIDAR_ENV_ID = os.environ.get("ARGOS_ENVIRONMENT_ID", "11111111-1111-1111-1111-111111111111")
 
 # Create Jidar client
 argos_client = create_client(
     api_key=JIDAR_API_KEY,
     base_url=JIDAR_BASE_URL,
+    environment_id=JIDAR_ENV_ID,
     max_retries=3,
     retry_jitter=True,
 )

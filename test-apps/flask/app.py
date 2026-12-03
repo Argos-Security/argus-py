@@ -2,6 +2,7 @@
 
 Run:  python app.py
 """
+import logging
 import os
 from flask import Flask, jsonify, request
 
@@ -9,10 +10,14 @@ from argos import create_client
 from argos.middleware.flask import FlaskMiddleware
 from argos.middleware.base import MiddlewareConfig
 
-API_KEY = os.environ.get("ARGOS_API_KEY", "argus_env_f52569707c0778c53a85203022e59a95")
+logging.basicConfig(level=logging.INFO)
+
+API_KEY = os.environ.get("ARGOS_API_KEY", "test-key")
+BASE_URL = os.environ.get("ARGOS_BASE_URL", "http://127.0.0.1:19090")
+ENV_ID = os.environ.get("ARGOS_ENVIRONMENT_ID", "11111111-1111-1111-1111-111111111111")
 PORT = int(os.environ.get("PORT", "18302"))
 
-client = create_client(api_key=API_KEY)
+client = create_client(api_key=API_KEY, base_url=BASE_URL, environment_id=ENV_ID)
 app = Flask(__name__)
 FlaskMiddleware(app, client, MiddlewareConfig(mode="sync"))
 

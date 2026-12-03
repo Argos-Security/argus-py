@@ -2,6 +2,7 @@
 
 Run:  uvicorn app:app --port 18301
 """
+import logging
 import os
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
@@ -10,9 +11,13 @@ from argos import create_client
 from argos.middleware.fastapi import FastAPIMiddleware
 from argos.middleware.base import MiddlewareConfig
 
-API_KEY = os.environ.get("ARGOS_API_KEY", "argus_env_f52569707c0778c53a85203022e59a95")
+logging.basicConfig(level=logging.INFO)
 
-client = create_client(api_key=API_KEY)
+API_KEY = os.environ.get("ARGOS_API_KEY", "test-key")
+BASE_URL = os.environ.get("ARGOS_BASE_URL", "http://127.0.0.1:19090")
+ENV_ID = os.environ.get("ARGOS_ENVIRONMENT_ID", "11111111-1111-1111-1111-111111111111")
+
+client = create_client(api_key=API_KEY, base_url=BASE_URL, environment_id=ENV_ID)
 app = FastAPI()
 app.add_middleware(FastAPIMiddleware, client=client, config=MiddlewareConfig(mode="sync"))
 

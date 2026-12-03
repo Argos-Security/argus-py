@@ -6,8 +6,8 @@ from argos import create_client
 
 def test_is_blocked():
     client = create_client(
-        api_key="argus_env_b814279536d6fe631e94105ec008adee",
-        base_url="http://localhost:7656"
+        api_key=os.environ["ARGOS_API_KEY"],
+        base_url=os.environ.get("ARGOS_BASE_URL", "http://localhost:7656")
     )
     
     ip = "127.0.0.1"

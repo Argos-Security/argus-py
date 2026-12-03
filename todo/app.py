@@ -14,11 +14,12 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
 
 
-ARGOS_API_KEY = "argus_env_b814279536d6fe631e94105ec008adee"
+ARGOS_API_KEY = os.environ["ARGOS_API_KEY"]
 
 argos_client = create_client(
     api_key=ARGOS_API_KEY,
-    base_url="http://localhost:7656",
+    base_url=os.environ.get("ARGOS_BASE_URL", "http://localhost:7656"),
+    environment_id=os.environ.get("ARGOS_ENVIRONMENT_ID"),
     auto_block_on_block=True,
     auto_block_ttl=3600.0,
 )
