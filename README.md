@@ -1,244 +1,314 @@
-# Argos Security SDK
+# Argos Security SDK for Python
 
-<p align="center">
-  <a href="https://pypi.org/project/argos-python/">
-    <img src="https://img.shields.io/pypi/v/argos-python.svg" alt="PyPI Version">
-  </a>
-  <a href="https://pypi.org/project/argos-python/">
-    <img src="https://img.shields.io/pypi/pyversions/argos-python.svg" alt="Python Versions">
-  </a>
-  <a href="https://opensource.org/licenses/MIT">
-    <img src="https://img.shields.io/pypi/l/argos-python.svg" alt="License: MIT">
-  </a>
-</p>
+Argos sends security events to the Argos ingestion service, returns the
+service's verdict (`ALLOW` / `BLOCK`), exposes blocklist lookups, and ships
+middleware for FastAPI, Starlette, Flask, and Django.
 
-A production-grade Python SDK for real-time threat detection and fraud prevention. Argos monitors every request, scores risk using ML models, and lets you block threats instantly or asynchronously.
+The SDK does **not** run ML locally. Risk scoring happens in the Argos
+backend; the SDK normalises the request, transports the event, and surfaces
+`verdict` / `anomaly_score` / `reason`.
+
+> Private repository. It is not published to PyPI. Install from a checkout or
+> from your organisation's private package index.
 
 ---
 
-## 🚀 Features
+## Install
 
--   **AI-Powered Detection**: ML models analyze requests in real-time and return risk scores.
--   **Zero-Latency Ingestion**: Background worker automatically flushes event queues without blocking your application.
--   **Smart Caching**: Built-in TTL caching for blocklist checks ensures sub-millisecond response times for repeated IPs.
--   **Framework Middleware**: Drop-in middleware for **FastAPI**, **Flask**, **Django**, and **Starlette**.
--   **Resilient Design**: Built-in Circuit Breaker and Retry logic with exponential backoff.
--   **Zero Dependencies**: Core SDK uses only the Python standard library.
-
----
-
-## 📦 Installation
+The core SDK has **zero third-party runtime dependencies** (`dependencies = []`
+in `pyproject.toml`). Framework and richer JSON-Schema support are optional:
 
 ```bash
-pip install argos-python
+git clone https://github.com/Argos-Security/argus-py
+cd argus-py
 
-# With framework support
-pip install argos-python[fastapi]    # FastAPI + Starlette
-pip install argos-python[flask]      # Flask
-pip install argos-python[django]     # Django
-pip install argos-python[all]        # All frameworks
+pip install -e .                 # core, standard library only
+pip install -e ".[fastapi]"      # FastAPI + Starlette
+pip install -e ".[flask]"
+pip install -e ".[django]"
+pip install -e ".[validation]"   # jsonschema for richer local body checks
+pip install -e ".[all]"          # everything, including dev/test extras
 ```
+
+Python 3.9–3.14 are supported and tested.
 
 ---
 
-## ⚡ Quick Start
-
-```python
-import atexit
-from argos import create_client
-
-# Initialize the client
-client = create_client(api_key="your-api-key")
-
-# Ensure clean shutdown and final flush
-atexit.register(client.close)
-
-# Ingest an event for analysis
-event = client.ingest({
-    "event_type": "login",
-    "user_id": "user123",
-    "status": "success"
-})
-
-# Check the verdict
-if event.signal == "BLOCK":
-    print("Threat detected! Block this request.")
-```
-
----
-
-## 🛠️ Configuration
-
-### Creating a Client
+## Quick start (run against the local fake gateway)
 
 ```python
 from argos import create_client
 
 client = create_client(
-    api_key="your-api-key",
-    base_url="https://api.argossecops.com",
-    
-    # Reliability
-    max_retries=3,                   # Max retry attempts
-    circuit_breaker_threshold=5,     # Failures before opening circuit
-    
-    # Performance & Locality
-    blocklist_cache_ttl=60.0,        # Cache blocklist results for 60s
-    flush_interval=1.0,              # How often to flush background queue (seconds)
-    batch_size=50,                   # Max events per batch flush
-    
-    # Behavior
-    auto_block_on_block=False,       # Auto-block IP on BLOCK verdict
+    api_key="test-key",
+    base_url="http://127.0.0.1:19090",
+    environment_id="11111111-1111-1111-1111-111111111111",
 )
+
+allowed = client.ingest({
+    "event_type": "login",
+    "user_id": "user123",
+    "client_ip": "203.0.113.7",
+    "status": "success",
+})
+print(allowed.signal, allowed.anomaly_score)
+
+blocked = client.ingest({
+    "event_type": "http_request",
+    "method": "POST",
+    "path": "/comments",
+    "user_id": "user123",
+    "client_ip": "203.0.113.7",
+    "data": {"body": "<script>alert(1)</script>"},
+})
+print(blocked.signal, blocked.decision["reason"])
+
+client.close()
 ```
 
-### Configuration Options
+Actual output on this machine (see `examples/quickstart.py` and
+`test-apps/fake_argos.py`):
 
-| Option | Default | Description |
-| :--- | :--- | :--- |
-| `api_key` | `Required` | Your Argos API key |
-| `base_url` | `https://...` | Base URL of the Argos API |
-| `sync_mode` | `False` | If True, disables background flushing (all ingestions block) |
-| `blocklist_cache_ttl` | `60.0` | Time-to-live for local blocklist cache (seconds) |
-| `flush_interval` | `1.0` | Frequency of background queue flushing (seconds) |
-| `batch_size` | `50` | Maximum events per batch ingestion |
-| `max_retries` | `3` | Maximum retry attempts for failed requests |
-| `circuit_breaker_threshold`| `5` | Failures before temporarily suspending requests |
+```
+allowed event: id=evt_allowed signal=ALLOW score=0.02
+malicious event: id=evt_blocked signal=BLOCK reason=xss payload
+```
+
+### What the SDK sends
+
+`ingest()` accepts either the flat convenience shape above or an already-v2
+event. It maps flat events into the strict v2 shape required by
+`services/ingestion/internal/domain/event.go` before any request:
+
+```json
+{
+  "schema_version": 2,
+  "event": {"type": "login", "method": "POST", "path": "/", "timestamp": "..."},
+  "actor": {"ip": "203.0.113.7", "user_id": "user123", "ua": ""},
+  "data": {}
+}
+```
+
+Defaults: `method="POST"`, `path="/"`, `timestamp=now(UTC)`,
+`actor.user_id="anonymous"`. `event.type` and `actor.ip` cannot be invented;
+they raise `ArgosValidationError` naming the missing field. The request uses
+`X-API-Key` and `X-Environment-ID` and never `Authorization`. An environment
+id is mandatory; if auto-detection has not finished, `ingest()` raises rather
+than sending an unauthenticated request.
 
 ---
 
-## 🧩 Middleware Integration
+## Capability evidence
 
-### FastAPI / Starlette
+Every row points at the test that fails if the capability is removed. Tests
+are run on Python 3.9, 3.10, 3.11, 3.12, 3.13, and 3.14 in CI.
+
+| Capability | Implementation | Proof |
+|---|---|---|
+| v2 event contract, flat→v2 normalisation | `domain/events/event_normalizer.py` | `tests/test_ingest.py::TestV2Contract` |
+| Header contract: API key + environment id, no Authorization | `adapters/http/transport.py` | `tests/test_transport.py::TestTransport::test_success_and_headers` |
+| BLOCK verdict surfaced (HTTP 403 is a verdict) | `application/services/response_interpreter.py` | `tests/test_ingest.py::TestBlockedResponse` |
+| Server-side risk score exposed | `domain/models/event.py` | `tests/test_ingest.py::TestBlockedResponse::test_403_block_is_surfaced_as_a_verdict` |
+| Background ingestion, non-blocking enqueue | `application/use_cases/event_queue.py` | `tests/test_queue.py::TestBackgroundWorker` |
+| Non-blocking client construction | `composition/argos_client.py` | `tests/test_bootstrap.py` |
+| Flush on clean shutdown | `EventQueueUseCase.stop` | `tests/test_queue.py::TestBackgroundWorker::test_close_flushes_pending` |
+| Batch flush honours `batch_size` | `EventQueueUseCase.flush` | `tests/test_queue.py::TestQueueFlush::test_batch_size_chunks_flush` |
+| Queue overflow drops oldest | `EventQueueUseCase.enqueue` | `tests/test_queue.py::TestQueueFlush::test_queue_overflow_drops_oldest` |
+| TTL cache (sub-millisecond hits) | `domain/caching/blocklist_cache.py` | `tests/test_cache.py`, `benchmarks/bench.py` (`cache_hit`) |
+| Block / unblock / list blocklist | `application/use_cases/block_entity.py` | `tests/test_blocklist.py::TestBlocklistManagement` |
+| Access checks + aggregate status | `application/use_cases/check_access.py` | `tests/test_blocklist.py::TestAccessChecks` |
+| Circuit breaker | `domain/resilience/circuit_breaker.py` | `tests/test_resilience.py::TestCircuitBreaker` |
+| Retry with exponential/linear backoff | `domain/resilience/retry.py`, `transport.py` | `tests/test_resilience.py::TestRetryCalculator`, `tests/test_transport.py::TestTransport::test_retries_500_then_succeeds` |
+| FastAPI middleware | `middleware/fastapi.py` | `tests/test_middleware.py::TestFastAPIMiddleware` |
+| Starlette middleware | `middleware/starlette.py` | `tests/test_middleware.py::TestStarletteMiddleware` |
+| Flask middleware | `middleware/flask.py` | `tests/test_middleware.py::TestFlaskMiddleware` |
+| Django middleware | `middleware/django.py` | `tests/test_middleware.py::TestDjangoMiddleware` |
+| OpenAPI validation, advisory stamp | `application/services/spec_validation_service.py`, `domain/validation/openapi_validator.py` | `tests/test_validation.py::TestOpenApiValidator`, `tests/test_ingest.py::TestSpecValidationStamping` |
+| Auto environment detection | `application/use_cases/detect_environment.py` | `tests/test_bootstrap.py::test_construction_returns_before_network_completes` |
+| Zero dependencies in core | `pyproject.toml` (`dependencies = []`) | CI `build` job: wheel imported in a bare venv |
+| Python 3.9–3.14 compatibility | packaging metadata | CI matrix + `docs/verification.md` |
+
+---
+
+## Configuration
+
+```python
+from argos import create_client
+
+client = create_client(
+    api_key="...",
+    environment_id="11111111-1111-1111-1111-111111111111",
+    base_url="https://api.argossecops.com",
+
+    max_retries=3,
+    circuit_breaker_threshold=5,
+    circuit_breaker_timeout=60.0,
+
+    blocklist_cache_ttl=60.0,
+    flush_interval=1.0,
+    batch_size=50,
+    queue_size=1000,
+
+    auto_block_on_block=False,
+    auto_block_ttl=3600.0,
+    sync_mode=False,
+)
+```
+
+| Option | Default | Behaviour |
+|---|---|---|
+| `api_key` | required | Sent as `X-API-Key`. |
+| `environment_id` | auto-detected | Sent as `X-Environment-ID`; required for ingest. |
+| `sync_mode` | `False` | `True` disables the background worker (all flushes explicit). |
+| `blocklist_cache_ttl` | `60.0` | Per-process TTL for allow/deny lookups. |
+| `blocklist_cache_max_entries` | `10000` | Bounded cache; oldest entry evicted. |
+| `flush_interval` | `1.0` | Background worker interval (seconds). |
+| `batch_size` | `50` | Max events per batch request during a queue flush. |
+| `queue_size` | `1000` | Overflow drops the oldest event. |
+| `max_retries` | `3` | Retries for 5xx/connection errors (not 4xx/429). |
+| `circuit_breaker_threshold` | `5` | Consecutive failures before opening. |
+| `auto_block_on_block` | `False` | Post an IP block on a BLOCK verdict. |
+| `auto_bootstrap` | `True` | Fetch spec / detect env on a daemon thread. Disable in offline tests. |
+
+---
+
+## Middleware
 
 ```python
 from fastapi import FastAPI
 from argos import create_client
-from argos.middleware.fastapi import FastAPIMiddleware
 from argos.middleware.base import MiddlewareConfig
+from argos.middleware.fastapi import FastAPIMiddleware
 
 app = FastAPI()
-client = create_client(api_key="your-api-key")
+client = create_client(api_key="...", environment_id="...")
 
-app.add_middleware(FastAPIMiddleware, client=client, config=MiddlewareConfig(
-    mode="async",                    # "sync" blocks requests, "async" queues
-    include_body=True,               # Include request body in events
-    exclude_paths=["/static"],       # Paths to skip
-))
+app.add_middleware(
+    FastAPIMiddleware,
+    client=client,
+    config=MiddlewareConfig(
+        mode="sync",              # "sync" blocks, "async" queues
+        include_body=True,
+        exclude_paths=["/static", "/health"],
+    ),
+)
 ```
 
-### Flask
+Flask:
 
 ```python
 from flask import Flask
-from argos import create_client
 from argos.middleware.flask import FlaskMiddleware
 
 app = Flask(__name__)
-client = create_client(api_key="your-api-key")
-
-FlaskMiddleware(app, client, mode="sync") # Blocks bad requests immediately
+FlaskMiddleware(app, client, MiddlewareConfig(mode="sync"))
 ```
+
+Django: add `argos.middleware.django.DjangoMiddleware` to `MIDDLEWARE` and set
+`ARGOS_API_KEY`, `ARGOS_BASE_URL`, `ARGOS_ENVIRONMENT_ID` in settings.
+
+All four adapters extract method/path/query/headers/body, the client IP, and
+an identity header (`X-User-ID` by default), then queue or synchronously ingest
+the event. `sync` mode returns `403` with `X-Argos-Verdict: block` on a BLOCK.
 
 ---
 
-## 🛡️ Blocklist Management
-
-Argos provides a powerful programmatic blocklist that is synced to your local application cache for maximum performance.
+## Blocklist
 
 ```python
-# Check if an IP is blocked (uses local cache)
-is_blocked, reason = client.is_blocked("192.168.1.1")
-
-# Programmatically block a user
-client.block_user("user123", environment_id="env_123", reason="Suspicious behavior")
-
-# Unblock instantly
-client.unblock(entry_id="...")
+blocked, reason = client.is_blocked("203.0.113.7")
+status = client.check_access(ip="203.0.113.7", user_id="user123")
+entry = client.block_ip("203.0.113.7", environment_id="...", reason="spam")
+client.unblock(entry.id)
 ```
+
+Blocks update the local cache immediately; `unblock` clears it.
 
 ---
 
-## 📖 Advanced Usage
+## OpenAPI validation
 
-### Manual Queue Management
-While the SDK flushes events in the background by default, you can still queue events manually for specific logic:
-
-```python
-client.queue_event({"event_type": "nav"}, metadata={"path": "/home"})
-# Background worker will pick this up automatically!
-```
-
-### Clean Shutdown
-Always call `client.close()` or register it with `atexit` to ensure all queued events are sent before your process exits.
-
-```python
-import atexit
-atexit.register(client.close)
-```
-
----
-
-## 🎮 Demo: Todo app
-
-A working Flask-based demo lives in [`todo/`](todo/) — protected by Argos middleware in **sync mode**.
-
-### Run it
-
-```bash
-cd todo
-pip install -r requirements.txt
-ARGOS_API_KEY=your_key python app.py
-```
-
-Then open [http://localhost:5000](http://localhost:5000) and try:
-
-| Input | Expected |
-|---|---|
-| `Buy milk` | ✅ Saved |
-| `<script>alert('xss')</script>` | 🚫 Blocked with `403` and `X-Argos-Verdict: block` |
-| `'; DROP TABLE users; --` | 🚫 Blocked |
-
-### Argos admin endpoints (dev only)
-
-```bash
-# OpenAPI spec validator status
-curl http://localhost:5000/api/argos/spec-status
-
-# Manually run a spec validation
-curl -X POST http://localhost:5000/api/argos/validate \
-  -H "content-type: application/json" \
-  -d '{"method":"POST","path":"/api/todos","body":"{\"text\":\"hi\"}"}'
-```
-
-### 🧠 OpenAPI Spec Validation
-
-The SDK fetches your OpenAPI document from `/api/v1/spec` on startup and
-caches it for 1 hour. Every outbound `ingest()` call is validated locally
-against the spec; the result is attached to the event's metadata under
-`sdk_validation`.
-
-Violation taxonomy (matches all other Argos SDKs):
+On startup the SDK fetches `/api/v1/spec` in the background and caches it for
+`spec_cache_ttl` (default 1 hour). Each ingest attaches a JSON result under
+`metadata.sdk_validation`. Validation is **advisory and non-blocking**: if the
+spec is missing, stale, or malformed, the event is still sent.
 
 | `type` | Severity | When |
 |---|---|---|
-| `UNKNOWN_ROUTE` | 80 | No path in the spec matches `method + path` |
-| `MISSING_PARAM` | 60 | Required parameter missing |
-| `INVALID_BODY` | 50 | Body fails JSON schema |
-| `TYPE_MISMATCH` | 30 | Path/query param type check fails |
+| `UNKNOWN_ROUTE` | 80 | No path/method match |
+| `MISSING_PARAM` | 60 | Required query parameter missing |
+| `INVALID_BODY` | 50 | Body fails JSON schema / required field |
+| `TYPE_MISMATCH` | 30 | Path/query parameter type mismatch (advisory) |
 
-Validation **never blocks** ingestion — any error during fetch/parse/validate
-is logged and the event is sent unmodified.
+`valid` is `True` when no violation has severity ≥ 50; `TYPE_MISMATCH` is
+reported but does not invalidate. See `docs/limits.md`.
 
 ---
 
-## 📄 License
+## Development
 
-MIT License - see [LICENSE](LICENSE) for details.
+```bash
+uv sync --all-extras
+uv run ruff check src tests benchmarks
+uv run ruff format --check src tests benchmarks
+uv run mypy
+uv run pytest -q
+uv run python benchmarks/bench.py
+```
 
-## 🤝 Contributing
+Integration (local fake gateway, no credentials):
 
-We welcome contributions! Please see our [CONTRIBUTING.md](CONTRIBUTING.md) for philosophy and coding guidelines.
+```bash
+python test-apps/fake_argos.py &
+ARGOS_API_KEY=test-key \
+ARGOS_ENVIRONMENT_ID=11111111-1111-1111-1111-111111111111 \
+ARGOS_BASE_URL=http://127.0.0.1:19090 \
+uvicorn --app-dir test-apps/fastapi app:app --port 18301
+bash test-apps/_scripts/smoke.sh 18301 py/fastapi
+bash test-apps/_scripts/block-fresh.sh 18301 py/fastapi
+```
 
--   **Support**: team@tachyonix.net
--   **Documentation**: [docs.argos.dev](https://docs.argos.dev)
+---
+
+## Release
+
+Version lives in `src/argos/_version.py` and is read by Hatch. To release
+(when write access exists), **do not run this from this machine**:
+
+```bash
+# 1. update CHANGELOG.md and src/argos/_version.py
+# 2. commit and tag
+git commit -am "chore(release): v1.4.0"
+git tag v1.4.0
+
+# 3. push the tag; GitHub Actions verifies tag == version, runs tests,
+#    builds, and publishes via PyPI trusted publishing.
+git push origin main
+git push origin v1.4.0
+```
+
+The publish workflow only triggers on `v*` tags and re-runs the test suite
+before publishing. Pull requests can never publish.
+
+---
+
+## Limits and honest gaps
+
+See [`docs/limits.md`](docs/limits.md). Highlights:
+
+- ML scoring is server-side; there is no local model.
+- `is_blocked` fails open (returns not blocked) on timeouts/errors.
+- Queue delivery is at-most-once; a crash loses in-memory events.
+- The integration suite uses a strict local fake of the parser documented in
+  `CONTRACT.md`, not a live ingestion container.
+- Loopback latency is dominated by Python's `urllib`, not by SDK logic.
+
+Measured numbers: [`docs/benchmarks.md`](docs/benchmarks.md). Architecture:
+[`docs/architecture.md`](docs/architecture.md). Verification:
+[`docs/verification.md`](docs/verification.md).
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).
