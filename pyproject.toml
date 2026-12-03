@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.9"
 license = {file = "LICENSE"}
 authors = [
-    {name = "Argos Team", email = "team@tachyonix.net"}
+    {name = "Argos Security", email = "contact@argossecops.com"}
 ]
 keywords = ["security", "sdk", "middleware", "fraud-detection", "threat-detection"]
 classifiers = [

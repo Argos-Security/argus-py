@@ -8,8 +8,9 @@ The SDK does **not** run ML locally. Risk scoring happens in the Argos
 backend; the SDK normalises the request, transports the event, and surfaces
 `verdict` / `anomaly_score` / `reason`.
 
-> Private repository. It is not published to PyPI. Install from a checkout or
-> from your organisation's private package index.
+> Published on PyPI as **`argos-python`**. The import name is `argos`.
+> `pip install argos-python` installs the core SDK with no third-party runtime
+> dependencies.
 
 ---
 
@@ -19,10 +20,12 @@ The core SDK has **zero third-party runtime dependencies** (`dependencies = []`
 in `pyproject.toml`). Framework and richer JSON-Schema support are optional:
 
 ```bash
+pip install argos-python         # core, standard library only
+
+# or work from a checkout
 git clone https://github.com/Argos-Security/argus-py
 cd argus-py
-
-pip install -e .                 # core, standard library only
+pip install -e .
 pip install -e ".[fastapi]"      # FastAPI + Starlette
 pip install -e ".[flask]"
 pip install -e ".[django]"
