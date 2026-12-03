@@ -6,9 +6,9 @@ from typing import Optional
 
 @dataclass
 class SdkValidationViolation:
-    type:     str
-    field:    Optional[str]
-    message:  str
+    type: str
+    field: Optional[str]
+    message: str
     severity: int
 
     def to_dict(self) -> dict:
@@ -20,16 +20,16 @@ class SdkValidationViolation:
 
 @dataclass
 class SdkValidationResult:
-    valid:         bool
+    valid: bool
     route_matched: bool
-    matched_path:  Optional[str] = None
-    violations:    list[SdkValidationViolation] = field(default_factory=list)
+    matched_path: Optional[str] = None
+    violations: list[SdkValidationViolation] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         d = {
-            "valid":         self.valid,
+            "valid": self.valid,
             "route_matched": self.route_matched,
-            "violations":    [v.to_dict() for v in self.violations],
+            "violations": [v.to_dict() for v in self.violations],
         }
         if self.matched_path is not None:
             d["matched_path"] = self.matched_path

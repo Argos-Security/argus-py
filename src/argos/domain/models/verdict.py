@@ -2,10 +2,10 @@
 
 
 class Verdict:
-    ALLOW   = "ALLOW"
-    BLOCK   = "BLOCK"
+    ALLOW = "ALLOW"
+    BLOCK = "BLOCK"
     PENDING = "PENDING"
-    FLAG    = "FLAG"
+    FLAG = "FLAG"
 
     @staticmethod
     def is_block(raw: object) -> bool:

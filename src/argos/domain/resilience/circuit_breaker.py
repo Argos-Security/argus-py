@@ -15,7 +15,7 @@ logger = logging.getLogger("argos.circuit")
 @dataclass
 class CircuitBreakerConfig:
     threshold: int = 5
-    timeout:   float = 60.0
+    timeout: float = 60.0
 
 
 @dataclass
@@ -23,10 +23,10 @@ class CircuitBreaker:
     """Trip on `threshold` consecutive failures, half-open after `timeout`."""
 
     config: CircuitBreakerConfig = field(default_factory=CircuitBreakerConfig)
-    clock:  Clock = field(default_factory=SystemClock)
-    _failure_count:     int = field(default=0,    repr=False)
+    clock: Clock = field(default_factory=SystemClock)
+    _failure_count: int = field(default=0, repr=False)
     _last_failure_time: Optional[float] = field(default=None, repr=False)
-    _circuit_open:      bool = field(default=False, repr=False)
+    _circuit_open: bool = field(default=False, repr=False)
     _lock: Lock = field(default_factory=Lock, repr=False)
 
     def is_open(self) -> bool:
@@ -43,7 +43,7 @@ class CircuitBreaker:
     def record_success(self) -> None:
         with self._lock:
             self._failure_count = 0
-            self._circuit_open  = False
+            self._circuit_open = False
 
     def record_failure(self) -> None:
         with self._lock:

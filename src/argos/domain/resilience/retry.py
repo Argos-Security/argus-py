@@ -8,11 +8,11 @@ from ..configuration import RetryStrategy
 
 @dataclass
 class RetryConfig:
-    strategy:   RetryStrategy = RetryStrategy.EXPONENTIAL
+    strategy: RetryStrategy = RetryStrategy.EXPONENTIAL
     base_delay: float = 0.5
-    max_delay:  float = 30.0
-    jitter:     bool  = True
-    max_retries: int  = 3
+    max_delay: float = 30.0
+    jitter: bool = True
+    max_retries: int = 3
 
 
 class RetryCalculator:
@@ -38,8 +38,8 @@ def calculate_delay(
     attempt: int,
     strategy: RetryStrategy = RetryStrategy.EXPONENTIAL,
     base_delay: float = 0.5,
-    max_delay:  float = 30.0,
-    jitter:     bool  = True,
+    max_delay: float = 30.0,
+    jitter: bool = True,
 ) -> float:
     return RetryCalculator(
         RetryConfig(strategy=strategy, base_delay=base_delay, max_delay=max_delay, jitter=jitter),

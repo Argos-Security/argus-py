@@ -5,7 +5,7 @@ import json
 from typing import Optional
 
 from ...ports.outbound.spec_source import SpecSource
-from ...ports.outbound.transport   import ArgosTransport, TransportRequest
+from ...ports.outbound.transport import ArgosTransport, TransportRequest
 
 
 class HttpSpecSource(SpecSource):

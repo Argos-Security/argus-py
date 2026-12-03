@@ -7,17 +7,17 @@ from typing import Optional, Protocol
 
 @dataclass
 class TransportRequest:
-    method:        str
-    endpoint:      str
-    body:          Optional[dict] = None
-    query:         Optional[dict[str, str]] = None
+    method: str
+    endpoint: str
+    body: Optional[dict] = None
+    query: Optional[dict[str, str]] = None
     extra_headers: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
 class TransportResponse:
-    status:           int
-    body:             str
+    status: int
+    body: str
     retry_after_secs: Optional[float] = None
 
     @property
