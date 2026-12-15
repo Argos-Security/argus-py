@@ -1,5 +1,7 @@
 # Argos Security SDK for Python
 
+[![CI](https://github.com/Argos-Security/argus-py/actions/workflows/ci.yml/badge.svg)](https://github.com/Argos-Security/argus-py/actions/workflows/ci.yml)
+
 Argos sends security events to the Argos ingestion service, returns the
 service's verdict (`ALLOW` / `BLOCK`), exposes blocklist lookups, and ships
 middleware for FastAPI, Starlette, Flask, and Django.
