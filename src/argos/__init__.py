@@ -1,5 +1,5 @@
 """
-Argos Security SDK — Python.
+Argos Security SDK - Python.
 
 Hexagonal architecture:
   • domain/        pure logic, no I/O
@@ -92,7 +92,7 @@ from .ports.outbound import (
 # Legacy alias
 HTTPTransport = UrllibArgosTransport
 
-# ─── Application use cases (advanced) — old BlocklistManager alias ──────
+# ─── Application use cases (advanced) - old BlocklistManager alias ──────
 from .application.use_cases import BlockEntityUseCase
 
 BlocklistManager = BlockEntityUseCase

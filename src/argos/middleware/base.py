@@ -75,10 +75,10 @@ class BaseMiddleware(ABC):
         return any(path.startswith(exclude) for exclude in self.config.exclude_paths)
 
     async def build_packet(self, request: Any, source: str) -> dict:
-        """Build the full event packet from request — async path.
+        """Build the full event packet from request - async path.
 
         Tolerates both sync (Flask, Django) and async (FastAPI, Starlette)
-        ``get_request_data`` overrides — awaits the result if it is a
+        ``get_request_data`` overrides - awaits the result if it is a
         coroutine.
         """
         import inspect

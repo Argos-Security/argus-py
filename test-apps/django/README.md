@@ -1,4 +1,4 @@
-# Django — minimal wiring example
+# Django - minimal wiring example
 
 Django requires a project structure (`manage.py`, `settings.py`, `urls.py`).
 This folder shows the **two lines** you need in any Django project:

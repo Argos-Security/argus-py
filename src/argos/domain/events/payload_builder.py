@@ -1,4 +1,4 @@
-"""Event payload builder — used by every framework middleware adapter
+"""Event payload builder - used by every framework middleware adapter
 to produce a consistent `{payload, metadata}` packet."""
 
 import contextlib

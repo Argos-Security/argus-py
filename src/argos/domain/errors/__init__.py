@@ -36,7 +36,7 @@ class ArgosTimeoutError(ArgosError):
 
 
 class ArgosCircuitOpenError(ArgosError):
-    """Circuit breaker is open — requests paused."""
+    """Circuit breaker is open - requests paused."""
 
 
 class ArgosValidationError(ArgosError):

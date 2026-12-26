@@ -9,7 +9,7 @@ class Clock(Protocol):
 
 
 class SystemClock:
-    """Default — wraps `time.time()`."""
+    """Default - wraps `time.time()`."""
 
     def now(self) -> float:
         return time.time()

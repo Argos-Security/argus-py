@@ -1,4 +1,4 @@
-"""Pure OpenAPI validator. No I/O, no caching — takes a parsed spec
+"""Pure OpenAPI validator. No I/O, no caching - takes a parsed spec
 and a request, returns a [[SdkValidationResult]]."""
 
 import contextlib

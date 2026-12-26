@@ -94,7 +94,7 @@ listed here, this file wins.
 - **No secrets in the repository.** Test apps read `ARGOS_API_KEY`,
   `ARGOS_BASE_URL`, and `ARGOS_ENVIRONMENT_ID` from the environment. Earlier
   revisions contained hard-coded demo keys; they were removed in 1.4.0. If a
-  key was ever real, rotate it — this rewrite does not erase Git history.
+  key was ever real, rotate it - this rewrite does not erase Git history.
 - **Not on PyPI.** Private repository; install from source or a private index.
 - **No code signing / SBOM.** Release artifacts are unsigned.
 - **TLS verification** uses Python's default `urllib`/`ssl` context. There is

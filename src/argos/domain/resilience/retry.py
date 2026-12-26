@@ -16,7 +16,7 @@ class RetryConfig:
 
 
 class RetryCalculator:
-    """Compute the delay before retry attempt N. Pure — no I/O, no sleeping."""
+    """Compute the delay before retry attempt N. Pure - no I/O, no sleeping."""
 
     def __init__(self, config: RetryConfig):
         self.config = config

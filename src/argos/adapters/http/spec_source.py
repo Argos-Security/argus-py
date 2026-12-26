@@ -1,4 +1,4 @@
-"""Default SpecSource — fetches OpenAPI from `GET /api/v1/spec` via the
+"""Default SpecSource - fetches OpenAPI from `GET /api/v1/spec` via the
 shared transport."""
 
 import json

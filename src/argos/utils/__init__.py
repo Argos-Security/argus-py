@@ -1,4 +1,4 @@
-"""Re-export shim — old `argos.utils` namespace now resolves to the
+"""Re-export shim - old `argos.utils` namespace now resolves to the
 new hexagonal layout. Kept for backwards compat (middlewares import
 `extract_client_ip`, `EventPayloadBuilder`, errors via this module)."""
 

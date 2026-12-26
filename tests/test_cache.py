@@ -1,4 +1,4 @@
-"""TTL cache tests — TTL is driven by a fake clock, never real sleeping."""
+"""TTL cache tests - TTL is driven by a fake clock, never real sleeping."""
 
 from __future__ import annotations
 

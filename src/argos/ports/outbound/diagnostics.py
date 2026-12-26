@@ -12,7 +12,7 @@ class Diagnostics(Protocol):
 
 
 class LoggingDiagnostics:
-    """Default — forwards to the stdlib `logging` module."""
+    """Default - forwards to the stdlib `logging` module."""
 
     def __init__(self, name: str = "argos") -> None:
         self._log = logging.getLogger(name)

@@ -1,1 +1,1 @@
-"""Pure domain logic — no I/O, no side effects."""
+"""Pure domain logic - no I/O, no side effects."""

@@ -16,7 +16,7 @@ from ...ports.outbound.transport import TransportResponse
 class ResponseInterpreter:
     @staticmethod
     def interpret_ingest(res: TransportResponse) -> dict:
-        """403 on /ingest is the ML BLOCK verdict — surface its body so
+        """403 on /ingest is the ML BLOCK verdict - surface its body so
         the caller can normalize it as an Event."""
         if res.is_success or res.status == 403:
             return _parse(res.body)

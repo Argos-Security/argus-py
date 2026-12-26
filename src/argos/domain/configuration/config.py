@@ -1,4 +1,4 @@
-"""SDK configuration. Pure data — no I/O, no side effects."""
+"""SDK configuration. Pure data - no I/O, no side effects."""
 
 from dataclasses import dataclass
 from enum import Enum

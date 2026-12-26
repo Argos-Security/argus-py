@@ -1,4 +1,4 @@
-"""Default outbound transport — wraps ``urllib.request``, applies SDK
+"""Default outbound transport - wraps ``urllib.request``, applies SDK
 headers, runs the retry loop, feeds success / failure into the breaker."""
 
 import json

@@ -1,4 +1,4 @@
-"""Parsed OpenAPI document — built once from the raw envelope, consumed
+"""Parsed OpenAPI document - built once from the raw envelope, consumed
 by the pure [[OpenApiValidator]]."""
 
 import json

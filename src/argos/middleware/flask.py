@@ -99,7 +99,7 @@ class FlaskMiddleware(BaseMiddleware):
             except Exception as e:
                 logger.error(f"Error checking blocklist: {e}")
 
-        # Build packet using the sync builder — Flask handlers are sync, so
+        # Build packet using the sync builder - Flask handlers are sync, so
         # we MUST NOT call the coroutine-returning build_packet here.
         packet = self.build_packet_sync(request, source="middleware-flask")
 
